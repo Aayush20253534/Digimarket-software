@@ -10,7 +10,7 @@ import {ClientPostReadiness} from "@/components/client-post-readiness";
 import {SalesWorkspaceNav} from "@/components/sales-workspace-nav";
 import {Spinner} from "@/components/ui";
 import {EndClientAgreement} from "@/components/end-client-agreement";
-import {agencyToday,cycleLabel,clientOnboardingSchema} from "@digimarket/contracts";
+import {agencyToday,clientOnboardingSchema} from "@digimarket/contracts";
 import {DirectoryModal} from "@/components/directory-modal";
 
 type Status="ACTIVE"|"PAUSED"|"ARCHIVED"|"EXPIRED";
@@ -52,10 +52,10 @@ export default function ClientWorkspacePage(){
  },[id,canRead,request]);
  useEffect(()=>{if(canRead)void load();else if(session)setLoading(false);},[canRead,load,session]);
  const loadOverview=useCallback(async()=>{if(!canRead)return;try{const d=await request<Overview>("/clients/"+id+"/overview");if(!d||!d.readiness||!Array.isArray(d.history))throw Error("Client overview API update required.");setOverview(d);setOverviewError("");}catch(e){setOverview(null);setOverviewError(e instanceof Error?e.message:"Unable to load client overview");}},[canRead,id,request]);
- useEffect(()=>{if(tab==="overview"||tab==="finance"||tab==="history")void loadOverview();},[tab,loadOverview]);
+ useEffect(()=>{if(tab==="overview"||tab==="history")void loadOverview();},[tab,loadOverview]);
  async function execute(action:()=>Promise<unknown>,message:string){
   setBusy(true);setError("");setSuccess("");
-  try{await action();await load();if(tab==="overview"||tab==="finance"||tab==="history")await loadOverview();setSuccess(message);}
+  try{await action();await load();if(tab==="overview"||tab==="history")await loadOverview();setSuccess(message);}
   catch(e){setError(e instanceof Error?e.message:"Request failed");}
   finally{setBusy(false);}
  }
@@ -111,7 +111,7 @@ export default function ClientWorkspacePage(){
  <div className="aw-client-actions"><button className="aw-client-btn" onClick={()=>setTab("video")}>Video readiness</button><button className="aw-client-btn" onClick={()=>setTab("post")}>Post readiness</button></div></section>
  <section className="aw-client-panel"><h2>Notes &amp; onboarding</h2>{canEdit&&overview?<form className="aw-client-form" onSubmit={saveAccount}><div className="aw-client-form-grid"><label className="aw-client-wide">Account notes<textarea className="field" rows={3} maxLength={2000} value={accountNote} onChange={e=>setAccountNote(e.target.value)}/></label></div><h3>Onboarding checklist</h3>{clientOnboardingSchema.options.map(k=><label className="aw-client-check" key={k}><input type="checkbox" checked={onboarding.includes(k)} onChange={e=>setOnboarding(v=>e.target.checked?[...v,k]:v.filter(x=>x!==k))}/>{checklistLabels[k]}</label>)}<button className="aw-client-primary" disabled={busy}>Save account details</button></form>:<div className="space-y-2"><p>{client.notes||"No account notes"}</p>{clientOnboardingSchema.options.map(k=><p key={k}>{(client.onboarding??[]).includes(k)?"✓":"○"} {checklistLabels[k]}</p>)}</div>}</section>
  </div>}
- {tab==="finance"&&canFinance&&<section className="aw-client-panel"><h2>Client financial overview</h2><p className="aw-client-muted">Contract projection, issued invoices, verified payments and ad funds remain separate. No ledger entries are created here.</p>{overview?.financial?<><div className="aw-client-metrics">{[["Agreed monthly service fee",client.monthlyFee],["Agreed monthly ad budget",client.monthlyAdBudget],["Issued invoices · all time",overview.financial.invoiceTotal],["Allocated invoice payments · all time",overview.financial.invoicePaid],["Outstanding issued invoices · all time",overview.financial.invoiceOutstanding],["Verified payments · agency cycle "+cycleLabel(overview.cycle.key),overview.financial.verifiedPayments],["Ad funds received · agency cycle",overview.financial.funds?.received??null],["Ad spend · agency cycle",overview.financial.funds?.spent??null],["Ad funds refunded · agency cycle",overview.financial.funds?.refunded??null],["Ad funds closing balance",overview.financial.funds?.closing??null]].map(([label,value])=><div className="aw-client-stat" key={label}><span>{label}</span><strong>{money(value)}</strong></div>)}</div><p className="aw-client-muted">Invoice amounts may include tax or other items; they are not automatically treated as service fees. {overview.financial.invoiceCount===0?"No issued invoices are recorded.":""}</p></>:<p className="aw-client-muted">{overviewError||"Loading financial overview…"}</p>}<Link className="aw-client-btn" href="/app/finance">Open Finance</Link></section>}
+  {tab==="finance"&&canFinance&&<ClientAdBudgetSpent clientId={client.id} summaryOnly/>}
  {tab==="history"&&<section className="aw-client-panel"><h2>Client activity & agreement history</h2><p className="aw-client-muted">Latest 100 recorded client events. Earlier unrecorded events are not inferred.</p>{overview?.history.map(event=><article key={event.id} className="aw-client-history"><strong>{event.action.replace("clients.","").replaceAll("_"," ")}</strong><small>{new Date(event.createdAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})} · {event.actor?.displayName??"System"}</small>{canFinance&&event.beforeRedacted&&["clients.agreement_renewed","clients.reactivated"].includes(event.action)&&<div className="aw-client-history-terms"><p>Previous: {String(event.beforeRedacted.startOn??"Not set")} – {String(event.beforeRedacted.endOn??"Open")} · {money(event.beforeRedacted.monthlyFee as string|null)} service / {money(event.beforeRedacted.monthlyAdBudget as string|null)} ads</p><p>New: {String(event.afterRedacted?.startOn??"")} – {String(event.afterRedacted?.endOn??"")} · {money(event.afterRedacted?.monthlyFee as string|null)} service / {money(event.afterRedacted?.monthlyAdBudget as string|null)} ads</p><p>{String(event.afterRedacted?.reason??"")}</p></div>}</article>)}{!overview?.history.length&&<p className="aw-client-muted">{overviewError||"No recorded events yet."}</p>}</section>}
  {tab==="files"&&<section className="aw-client-panel" aria-label="Client files and assets">
    <div className="aw-client-panel-heading"><div><h2>Files & Assets</h2>

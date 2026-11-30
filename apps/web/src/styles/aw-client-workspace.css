@@ -179,3 +179,11 @@
 .aw-theme .aw-client-directory .aw-client-cycle-cell{white-space:nowrap}
 @media(min-width:1300px){.aw-theme .aw-client-workspace .aw-client-overview-grid{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}}
 @media(max-width:560px){.aw-theme :is(.aw-client-directory,.aw-client-workspace) :is(.aw-client-metrics,.aw-client-statrow){grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.aw-theme .aw-client-directory-v2 .aw-client-metrics>div.aw-client-stat{grid-template-columns:1fr}.aw-theme .aw-client-directory-v2 .aw-client-metrics>div.aw-client-stat>strong{grid-column:1;grid-row:auto}.aw-theme .aw-client-workspace .aw-client-tab{padding:8px}.aw-theme .aw-client-workspace .aw-client-form-grid{grid-template-columns:1fr}}
+
+/* Agreement-based client ad spend summary */
+.aw-theme .aw-client-workspace .aw-client-ad-cycle{display:flex;flex-direction:column;align-items:flex-end;gap:4px;text-align:right}
+.aw-theme .aw-client-workspace .aw-client-ad-cycle span{font-size:12px;color:var(--ui-muted)}
+.aw-theme .aw-client-workspace .aw-client-ad-cycle strong{font-size:14px;color:var(--ui-text)}
+.aw-theme .aw-client-workspace .aw-client-metrics.aw-client-ad-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+.aw-theme .aw-client-workspace .aw-client-ad-budget [data-overspent="true"],.aw-theme .aw-client-workspace .aw-client-ad-budget [data-overspent="true"]>strong,.aw-theme .aw-client-workspace .aw-client-ad-budget [data-overspent="true"]>small{color:var(--ui-danger,#f87171)}
+@media(max-width:560px){.aw-theme .aw-client-workspace .aw-client-metrics.aw-client-ad-metrics{grid-template-columns:1fr}.aw-theme .aw-client-workspace .aw-client-ad-cycle{align-items:flex-start;text-align:left}}
