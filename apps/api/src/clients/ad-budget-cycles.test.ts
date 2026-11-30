@@ -11,6 +11,7 @@ describe("client ad budget agreement cycles",()=>{
   expect(agreementAdCycles([{start:"2026-10-23",end:"2026-12-23",budget:"3000"},{start:"2026-11-15",end:"2026-12-31",budget:"5000"}],"2026-11-30")).toMatchObject([
    {from:"2026-10-23",to:"2026-11-14",budget:"3000"},
    {from:"2026-11-15",to:"2026-12-14",budget:"5000"},
+   {from:"2026-12-15",to:"2026-12-31",budget:"5000"},
   ]);
  });
  it("clamps month-end anniversaries without drifting and respects end dates",()=>{
