@@ -76,6 +76,10 @@ export function registerClientRoutes(app:Express,auth:AuthService) {
    await workspaceReadCache().invalidateOrganization(actor(res).organizationId);
    res.json({data});
  });
+ app.get(root+"/:id/ad-budget-spent",authenticated,async(req,res)=>{
+   res.set("Cache-Control","no-store");
+   res.json({data:await svc.adBudgetSpent(actor(res),parse(id,req.params.id))});
+ });
  app.get(root+"/:id/overview",authenticated,async(req,res)=>{
    res.set("Cache-Control","no-store");
    res.json({data:await svc.overview(actor(res),parse(id,req.params.id))});

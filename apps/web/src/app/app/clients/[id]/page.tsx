@@ -5,6 +5,7 @@ import {useParams} from "next/navigation";
 import {ArrowLeft,CalendarDays,CheckCircle2,RefreshCw,Users,FolderOpen,Video,Newspaper,LayoutDashboard,Wallet,History,PhoneCall,Mail,Globe,Instagram,Facebook,MapPin} from "lucide-react";
 import {useAuth} from "@/components/auth-provider";
 import {ClientVideoReadiness} from "@/components/client-video-readiness";
+import {ClientAdBudgetSpent} from "@/components/client-ad-budget-spent";
 import {ClientPostReadiness} from "@/components/client-post-readiness";
 import {SalesWorkspaceNav} from "@/components/sales-workspace-nav";
 import {Spinner} from "@/components/ui";
@@ -13,7 +14,7 @@ import {agencyToday,cycleLabel,clientOnboardingSchema} from "@digimarket/contrac
 import {DirectoryModal} from "@/components/directory-modal";
 
 type Status="ACTIVE"|"PAUSED"|"ARCHIVED"|"EXPIRED";
-type ClientTab="overview"|"video"|"post"|"agreement"|"contacts"|"files"|"finance"|"history";
+type ClientTab="overview"|"video"|"ad-budget"|"post"|"agreement"|"contacts"|"files"|"finance"|"history";
 type Onboarding=typeof clientOnboardingSchema.options[number];
 type Overview={cycle:{key:string};readiness:{from?:string|null;to?:string|null;videos:number;posts:number;festival:number;videosDelivered:number;postsDelivered:number;festivalDelivered:number};financial:{invoiceCount:number;invoiceTotal:string;invoicePaid:string;invoiceOutstanding:string;verifiedPayments:string;paymentCount:number;funds:{received:string;spent:string;closing:string;refunded:string}|null}|null;history:{id:string;action:string;createdAt:string;actor:{displayName:string}|null;beforeRedacted?:Record<string,unknown>;afterRedacted?:Record<string,unknown>}[]};
 const checklistLabels:Record<Onboarding,string>={AGREEMENT:"Agreement completed",BRAND_ASSETS:"Brand assets received",ACCOUNT_ACCESS:"Account access received",STRATEGY:"Strategy agreed",BILLING:"Billing setup completed"};
@@ -24,7 +25,7 @@ type Detail={id:string;businessName:string;businessType:string|null;phone:string
  sourceLead:{id?:string;businessName:string;googleMapsUrl?:string|null}|null;contacts:Contact[];websiteUrl?:string|null;instagramUrl?:string|null;facebookUrl?:string|null;onboarding?:Onboarding[];currentAgreementStartOn?:string|null;createdAt?:string};
 type Editing={businessName:string;businessType:string;phone:string;email:string;location:string;notes:string;
  contractStartOn:string;contractEndOn:string;monthlyFee:string;monthlyAdBudget:string;status:Status;websiteUrl:string;instagramUrl:string;facebookUrl:string};
-const tabs=[["overview","Overview",LayoutDashboard],["agreement","Agreement",CalendarDays],["video","Video readiness",Video],["post","Post readiness",Newspaper],["finance","Finance",Wallet],["contacts","Contacts",Users],["files","Files & Assets",FolderOpen],["history","History",History]] as const;
+const tabs=[["overview","Overview",LayoutDashboard],["agreement","Agreement",CalendarDays],["video","Video readiness",Video],["ad-budget","Ad Budget Spent",Wallet],["post","Post readiness",Newspaper],["finance","Finance",Wallet],["contacts","Contacts",Users],["files","Files & Assets",FolderOpen],["history","History",History]] as const;
 function formFrom(c:Detail):Editing{return {
  businessName:c.businessName,businessType:c.businessType??"",phone:c.phone??"",email:c.email??"",location:c.location??"",notes:c.notes??"",
  contractStartOn:c.contractStartOn?.slice(0,10)??"",contractEndOn:c.contractEndOn?.slice(0,10)??"",
@@ -97,7 +98,7 @@ export default function ClientWorkspacePage(){
    </div>
   </header>
   <nav className="aw-client-tabs" role="tablist" aria-label="Client workspace sections">
-   {tabs.filter(([key])=>key!=="finance"||canFinance).map(([key,label,Icon])=><button key={key} role="tab" type="button" id={"client-tab-"+key} aria-controls="client-workspace-panel" aria-selected={tab===key}
+   {tabs.filter(([key])=>(key!=="finance"&&key!=="ad-budget")||canFinance).map(([key,label,Icon])=><button key={key} role="tab" type="button" id={"client-tab-"+key} aria-controls="client-workspace-panel" aria-selected={tab===key}
     className={tab===key?"aw-client-tab aw-client-tab-current":"aw-client-tab"} onClick={()=>{setTab(key);setError("");setSuccess("");}}>
      <Icon size={17}/>{label}</button>)}
   </nav>
@@ -124,6 +125,7 @@ export default function ClientWorkspacePage(){
     <p className="aw-client-muted">You do not have access to the shared asset library.</p>}
   </section>}
   {tab==="video"&&<ClientVideoReadiness clientId={client.id}/>}
+   {tab==="ad-budget"&&canFinance&&<ClientAdBudgetSpent clientId={client.id}/>}
   {tab==="post"&&<ClientPostReadiness clientId={client.id}/>}
    {tab==="agreement"&&<section className="aw-client-panel"><div className="aw-client-panel-heading"><div><h2>Client profile & agreement</h2><p>Keep account information and commercial terms tied to the original client record.</p></div><span className="aw-client-muted">Revision {client.version}</span></div>
     {client.agreementExpired&&<div className="aw-client-callout" role="status"><div><strong>Agreement expired</strong>

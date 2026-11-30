@@ -10,6 +10,8 @@ import {ClientVideoReadinessService} from "./video-readiness-service";
 import {ClientPostReadinessService} from "./post-readiness-service";
 import {bulkClientReadiness} from "./bulk-readiness";
 import {FinanceLedgerService} from "../finance/ledger-service";
+import {FinanceService} from "../finance/service";
+import {agreementAdCycles,type AdAgreement} from "./ad-budget-cycles";
 
 const deny=(a:Principal,permission:string)=>{if(!a.permissions.has(permission))throw forbidden();};
 const missing=()=>new AuthError(404,"NOT_FOUND","Client not found");
@@ -109,6 +111,42 @@ export class ClientsService {
      financial={invoiceCount:invoices._count,invoiceTotal:billed.toFixed(4),invoicePaid:paid.toFixed(4),invoiceOutstanding:billed.minus(paid).toFixed(4),verifiedPayments:payments._sum.amount?.toFixed(4)??"0.0000",paymentCount:payments._count,funds:funds.find(f=>f.id===id)??null};
    }
    return {cycle,readiness,services,managers,manager:managers.find(m=>m.id===client.managerId)??null,financial,history:history.map(({beforeRedacted,afterRedacted,...event})=>({...event,...(finance?{beforeRedacted,afterRedacted}:{})}))};
+ }
+ async adBudgetSpent(a:Principal,id:string){
+   deny(a,"finance.read.all");
+   const client=await this.existing(a,id),today=this.today();
+   const day=(value:Date|null|undefined)=>value?.toISOString().slice(0,10)??null;
+   const [history,movements]=await Promise.all([
+     this.db.auditLog.findMany({where:{organizationId:a.organizationId,entityType:"Client",entityId:id,action:{in:["clients.agreement_renewed","clients.reactivated"]}},orderBy:[{createdAt:"asc"},{id:"asc"}],select:{beforeRedacted:true}}),
+     new FinanceService(this.db).clientAdSpendByDay(a,id,today)
+   ]);
+   const agreements:AdAgreement[]=[];
+   for(const event of history){
+     const before=event.beforeRedacted;
+     if(!before||typeof before!=="object"||Array.isArray(before))continue;
+     const start=typeof before.startOn==="string"?before.startOn:null;
+     const end=typeof before.endedOn==="string"?before.endedOn:typeof before.endOn==="string"?before.endOn:null;
+     if(start)agreements.push({start,end,budget:typeof before.monthlyAdBudget==="string"?before.monthlyAdBudget:null});
+   }
+   const start=day(client.currentAgreementStartOn??client.contractStartOn);
+   if(start)agreements.push({start,end:day(client.agreementEndedOn??client.contractEndOn),budget:client.monthlyAdBudget?.toFixed(4)??null});
+   const cycles=agreementAdCycles(agreements,today);
+   const empty=()=>({posted:new Prisma.Decimal(0),pending:new Prisma.Decimal(0),entries:0});
+   const totals=cycles.map(()=>empty()),outside=empty();
+   for(const movement of movements){
+     const date=day(movement.occurredOn)!;
+     const index=cycles.findIndex(c=>date>=c.from&&date<=c.to);
+     const bucket=index<0?outside:totals[index]!;
+     const amount=movement._sum.amount??new Prisma.Decimal(0);
+     if(movement.status==="POSTED")bucket.posted=bucket.posted.plus(amount);
+     else bucket.pending=bucket.pending.plus(amount);
+     bucket.entries+=movement._count._all;
+   }
+   const format=(value:ReturnType<typeof empty>)=>({spent:value.posted.toFixed(4),pending:value.pending.toFixed(4),entries:value.entries});
+   return {today,currency:"INR",agreementStartOn:start,cycles:cycles.map((cycle,index)=>({
+     ...cycle,...format(totals[index]!),
+     remaining:cycle.budget===null?null:new Prisma.Decimal(cycle.budget).minus(totals[index]!.posted).toFixed(4)
+   })).reverse(),outsideAgreement:format(outside)};
  }
  async renew(a:Principal,id:string,input:ClientRenewInput){
    deny(a,"clients.edit");deny(a,"finance.read.all");deny(a,"clients.read");

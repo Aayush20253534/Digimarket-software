@@ -224,6 +224,16 @@ export class FinanceService {
     };
   }
 
+  // Only real client Meta Ads expenses; signed posted reversals net against spend.
+  async clientAdSpendByDay(actor:Principal,clientId:string,today:string){
+    const where=await this.metaAdsWhere(actor,"all","client_ads");
+    return this.db.financialTransaction.groupBy({
+      by:["occurredOn","status"],
+      where:{...where,clientId,status:{in:["POSTED","PENDING"]},occurredOn:{lte:new Date(today+"T00:00:00Z")}},
+      _sum:{amount:true},_count:{_all:true},
+    });
+  }
+
   async metaAdClients(actor:Principal){
     if(!actor.permissions.has("finance.entry.create")&&!actor.permissions.has("finance.category.manage"))throw forbidden();
     return this.db.client.findMany({where:{organizationId:actor.organizationId,status:"ACTIVE"},
