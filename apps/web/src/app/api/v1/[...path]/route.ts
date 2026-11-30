@@ -168,6 +168,7 @@ const projectMilestonePattern = /^projects\/[0-9a-fA-F-]{36}\/milestones\/[0-9a-
 const projectDeliverablePattern = /^projects\/[0-9a-fA-F-]{36}\/deliverables\/[0-9a-fA-F-]{36}$/;
 const projectDeliverableSubmitPattern = /^projects\/[0-9a-fA-F-]{36}\/deliverables\/[0-9a-fA-F-]{36}\/submit$/;
 const clientDetailPattern = /^clients\/[0-9a-fA-F-]{36}$/;
+const clientAdBudgetPattern = /^clients\/[0-9a-fA-F-]{36}\/ad-budget-spent$/;
 const clientOverviewPattern = /^clients\/[0-9a-fA-F-]{36}\/overview$/;
 const clientManagementPattern = /^clients\/[0-9a-fA-F-]{36}\/(renew|services)$/;
 const clientEndAgreementPattern = /^clients\/[0-9a-fA-F-]{36}\/end-agreement$/;
@@ -244,6 +245,7 @@ function permitted(path: string, method: string): boolean {
   if (clientPostReadinessPattern.test(path)) return method === "GET";
   if (clientPostWeekPattern.test(path)) return method === "PUT";
   if (clientOverviewPattern.test(path)) return method === "GET";
+  if (clientAdBudgetPattern.test(path)) return method === "GET";
   if (clientManagementPattern.test(path)) return method === "POST";
   if (clientDetailPattern.test(path)) return ["GET","PUT"].includes(method);
   if (clientEndAgreementPattern.test(path)) return method === "POST";
