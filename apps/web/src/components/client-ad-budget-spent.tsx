@@ -12,7 +12,29 @@ const date=(value:string)=>new Date(value+"T00:00:00Z").toLocaleDateString("en-I
 const range=(cycle:Cycle)=>date(cycle.from)+" – "+date(cycle.displayTo??cycle.to);
 const overspent=(value:string|null)=>value!==null&&Number(value)<0;
 
-export function ClientAdBudgetSpent({clientId,summaryOnly=false}:{clientId:string;summaryOnly?:boolean}){
+// Compatibility for older API builds which split the final anniversary into a
+// second one-day budget. Merge only the terminal day of the same agreement;
+// never merge actual renewals or infer missing spend.
+function normalizeCycles(report:Report,agreementEnd:string|null):Report{
+ const cycles=[...report.cycles].sort((a,b)=>b.from.localeCompare(a.from));
+ const terminal=cycles[0],previous=cycles[1];
+ if(agreementEnd&&terminal&&previous&&!terminal.displayTo&&!previous.displayTo&&
+   terminal.from===agreementEnd&&terminal.to===agreementEnd&&
+   terminal.agreementStart===previous.agreementStart&&terminal.agreementStart===report.agreementStartOn&&
+   terminal.budget===previous.budget&&
+   new Date(Date.parse(previous.to+"T00:00:00Z")+86400000).toISOString().slice(0,10)===terminal.from){
+  const spent=(Number(previous.spent)+Number(terminal.spent)).toFixed(4);
+  const pending=(Number(previous.pending)+Number(terminal.pending)).toFixed(4);
+  cycles.splice(0,2,{...previous,to:agreementEnd,displayTo:agreementEnd,spent,pending,
+   entries:previous.entries+terminal.entries,
+   remaining:previous.budget===null?null:(Number(previous.budget)-Number(spent)).toFixed(4)});
+ }
+ // An old API uses inclusive dates; display the next boundary only if another
+ // adjacent cycle exists within the same agreement.
+ return {...report,cycles:cycles.map((c,i)=>c.displayTo?c:{...c,displayTo:i>0&&cycles[i-1]!.agreementStart===c.agreementStart&&new Date(Date.parse(c.to+"T00:00:00Z")+86400000).toISOString().slice(0,10)===cycles[i-1]!.from?cycles[i-1]!.from:c.to})};
+}
+
+export function ClientAdBudgetSpent({clientId,agreementEnd=null,summaryOnly=false}:{clientId:string;agreementEnd?:string|null;summaryOnly?:boolean}){
  const {session,request}=useAuth();
  const allowed=!!session?.identity.permissions.includes("finance.read.all");
  const [data,setData]=useState<Report|null>(null);
@@ -24,10 +46,10 @@ export function ClientAdBudgetSpent({clientId,summaryOnly=false}:{clientId:strin
   try{
    const result=await request<Report>("/clients/"+clientId+"/ad-budget-spent");
    if(!Array.isArray(result?.cycles))throw Error("Ad budget API update required.");
-   setData(result);
+   setData(normalizeCycles(result,agreementEnd));
   }catch(e){setError(e instanceof Error?e.message:"Unable to load ad spend");}
   finally{setLoading(false);}
- },[clientId,request]);
+ },[clientId,agreementEnd,request]);
  useEffect(()=>{if(allowed)void load();},[allowed,load]);
  if(!session)return <Spinner label="Checking ad budget access…"/>;
  if(!allowed)return null;
