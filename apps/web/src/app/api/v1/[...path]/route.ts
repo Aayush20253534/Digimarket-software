@@ -175,6 +175,8 @@ const clientEndAgreementPattern = /^clients\/[0-9a-fA-F-]{36}\/end-agreement$/;
 // Allow only the client-scoped video readiness read and weekly update routes.
 const clientVideoReadinessPattern = /^clients\/[0-9a-fA-F-]{36}\/video-readiness$/;
 const clientVideoWeekPattern = /^clients\/[0-9a-fA-F-]{36}\/video-readiness\/(?:[1-9]|[12][0-9]|3[0-6])$/;
+const clientInfluencerShootPattern = /^clients\/[0-9a-fA-F-]{36}\/influencer-shoot$/;
+const clientInfluencerCyclePattern = /^clients\/[0-9a-fA-F-]{36}\/influencer-shoot\/[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])$/;
 const clientPostReadinessPattern = /^clients\/[0-9a-fA-F-]{36}\/post-readiness$/;
 const clientPostWeekPattern = /^clients\/[0-9a-fA-F-]{36}\/post-readiness\/(?:[1-9]|[12][0-9]|3[0-6])$/;
 const clientChildrenPattern = /^clients\/[0-9a-fA-F-]{36}\/contacts$/;
@@ -242,6 +244,8 @@ function permitted(path: string, method: string): boolean {
   if (assetActionPattern.test(path)) return method==="POST";
   if (clientVideoReadinessPattern.test(path)) return method === "GET";
   if (clientVideoWeekPattern.test(path)) return method === "PUT";
+  if (clientInfluencerShootPattern.test(path)) return method === "GET";
+  if (clientInfluencerCyclePattern.test(path)) return method === "PUT";
   if (clientPostReadinessPattern.test(path)) return method === "GET";
   if (clientPostWeekPattern.test(path)) return method === "PUT";
   if (clientOverviewPattern.test(path)) return method === "GET";
