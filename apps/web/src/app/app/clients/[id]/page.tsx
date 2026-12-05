@@ -136,7 +136,7 @@ export default function ClientWorkspacePage(){
     </div>}
     {client.sourceLead&&<p className="aw-client-muted">Converted from approved lead: {client.sourceLead.businessName}</p>}
  {canEdit&&canFinance&&client.status!=="ARCHIVED"&&<button type="button" className="aw-client-primary" onClick={openRenew}>{client.agreementExpired?"Reactivate client":"Renew agreement"}</button>}
- {client.currentAgreementStartOn&&<p className="aw-client-muted">Current agreement started {client.currentAgreementStartOn.slice(0,10)}. Original readiness anchor retained.</p>}
+ {client.currentAgreementStartOn&&<p className="aw-client-muted">Current agreement started {client.currentAgreementStartOn.slice(0,10)}. Readiness and ad-spend cycles restart on the renewal date; previous saved weeks remain unchanged.</p>}
     {canEdit?<form className="aw-client-form" onSubmit={saveAgreement} aria-label="Edit client agreement">
      <div className="aw-client-form-grid">
       <label>Business name<input className="field" required minLength={2} value={form.businessName} onChange={e=>setForm(v=>v?{...v,businessName:e.target.value}:v)}/></label>
@@ -169,7 +169,7 @@ export default function ClientWorkspacePage(){
     </form>}
    </section>}
   </div>
- {renew&&<DirectoryModal title={client.agreementExpired?"Reactivate client":"Renew agreement"} description="Update the existing client. Previous terms remain in history; weekly readiness keeps its original anchor." onClose={()=>{if(!busy)setRenew(false);}}>
+ {renew&&<DirectoryModal title={client.agreementExpired?"Reactivate client":"Renew agreement"} description="Update the existing client. Previous terms remain in history. Readiness and ad budgets restart on the new agreement date." onClose={()=>{if(!busy)setRenew(false);}}>
  <form className="aw-client-form" onSubmit={saveRenew}>{error&&<p role="alert" className="aw-client-alert">{error}</p>}<label>New agreement start<input className="field" type="date" required max={agencyToday()} value={renewForm.startOn} onChange={e=>setRenewForm(v=>({...v,startOn:e.target.value}))}/></label><label>New agreement end<input className="field" type="date" required min={agencyToday()} value={renewForm.endOn} onChange={e=>setRenewForm(v=>({...v,endOn:e.target.value}))}/></label><label>Monthly service fee<input className="field" type="number" min="0" step="0.0001" required value={renewForm.monthlyFee} onChange={e=>setRenewForm(v=>({...v,monthlyFee:e.target.value}))}/></label><label>Monthly ad budget<input className="field" type="number" min="0" step="0.0001" required value={renewForm.monthlyAdBudget} onChange={e=>setRenewForm(v=>({...v,monthlyAdBudget:e.target.value}))}/></label><label>Reason<textarea className="field" required minLength={4} maxLength={500} value={renewForm.reason} onChange={e=>setRenewForm(v=>({...v,reason:e.target.value}))}/></label><button className="aw-client-primary" disabled={busy}>Confirm agreement</button><button className="aw-client-btn" type="button" disabled={busy} onClick={()=>setRenew(false)}>Cancel</button></form>
  </DirectoryModal>}
  </div>;

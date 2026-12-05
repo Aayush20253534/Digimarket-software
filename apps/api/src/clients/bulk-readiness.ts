@@ -1,6 +1,7 @@
 import type {PrismaClient} from "@digimarket/db";
 import type {Principal} from "../auth/service";
 import {AuthError,forbidden} from "../auth/errors";
+import {readinessHistories} from "./readiness-history";
 import {ClientVideoReadinessService,videoCycleSelect,type VideoCycleRow} from "./video-readiness-service";
 import {ClientPostReadinessService,postCycleSelect,type PostCycleRow} from "./post-readiness-service";
 
@@ -25,7 +26,9 @@ export async function bulkClientReadiness(db:PrismaClient,actor:Principal,ids:st
   ]);
   if(clients.length!==batch.length)throw new AuthError(404,"NOT_FOUND","Client not found");
   const byVideo=group<VideoCycleRow & {clientId:string}>(vrows),byPost=group<PostCycleRow & {clientId:string}>(prows);
-  for(const client of clients){
+  const histories=await readinessHistories(db,actor.organizationId,clients);
+  for(const row of clients){
+   const client={...row,agreementHistory:histories.get(row.id)??[]};
    const vr=byVideo.get(client.id)??[],pr=byPost.get(client.id)??[];
    result.set(client.id,{v:videos.calculateClientCycle(client,vr,pr,undefined,today),p:posts.calculateClientCycle(client,pr,vr,undefined,today)});
   }

@@ -25,7 +25,7 @@ export const monthWeeks=(month:string,startOn:Date|null=null,endOn:Date|null=nul
 };
 
 export type StoredWeek={month:string;week:number;periodFrom?:Date|null;periodTo?:Date|null};
-export type ClientSchedule={contractStartOn:Date|null;contractEndOn:Date|null;agreementEndedOn?:Date|null;currentAgreementStartOn?:Date|null};
+export type ClientSchedule={contractStartOn:Date|null;contractEndOn:Date|null;agreementEndedOn?:Date|null;currentAgreementStartOn?:Date|null;agreementHistory?:ServiceAgreement[]};
 export type DatedWeek={storageMonth:string;storageWeek:number;from:string;to:string;legacy:boolean};
 const date=(s:string)=>Date.parse(s+"T00:00:00Z");
 const nextDay=(s:string)=>iso(date(s)+DAY);
@@ -42,6 +42,38 @@ export function clientCycleKey(anchor:string,on:string){
  const key=on.slice(0,7);return on<clientCycle(anchor,key).from?shiftMonth(key,-1):key;
 }
 const dateValue=(d:Date|null|undefined)=>d?iso(d.getTime()):null;
+export type ServiceAgreement={start:string;end:string|null};
+export type ServicePeriod={from:string;to:string;displayTo:string;agreementStart:string};
+// Shared by readiness and ad budgets. Signed ends are inclusive; ordinary
+// monthly boundaries are exclusive. A renewal starts a new anchor.
+export function servicePeriods<T extends ServiceAgreement>(agreements:T[],horizonDate:string):(ServicePeriod & {terms:T})[]{
+ const terms=[...new Map(agreements.map(a=>[a.start,a])).values()].sort((a,b)=>a.start.localeCompare(b.start));
+ const periods:(ServicePeriod & {terms:T})[]=[];
+ for(let i=0;i<terms.length;i++){
+  const agreement=terms[i]!,next=terms[i+1];
+  let end=agreement.end;
+  if(next&&(!end||next.start<=end))end=previousDay(next.start);
+  const horizon=end??horizonDate;
+  for(let month=agreement.start.slice(0,7);;month=shiftMonth(month,1)){
+   const cycle=clientCycle(agreement.start,month);
+   if(cycle.from>horizon)break;
+   const final=end!==null&&end<=cycle.endExclusive;
+   const to=final?end!:cycle.to;
+   periods.push({from:cycle.from,to,displayTo:final?to:cycle.endExclusive,agreementStart:agreement.start,terms:agreement});
+   if(final)break;
+  }
+ }
+ return periods;
+}
+export function readinessPeriods(c:ClientSchedule,today:string){
+ const original=dateValue(c.contractStartOn),current=dateValue(c.currentAgreementStartOn)??original;
+ if(!current)return [];
+ const history=c.agreementHistory??[];
+ const prior=history.length?history:original&&original<current?[{start:original,end:previousDay(current)}]:[];
+ return servicePeriods([...prior,{start:current,end:dateValue(c.agreementEndedOn??c.contractEndOn)}],today)
+  .map(({terms:_,...period})=>period);
+}
+
 export function datedStoredWeek(row:StoredWeek,c:ClientSchedule):DatedWeek{
  if(row.periodFrom&&row.periodTo)return {storageMonth:row.month,storageWeek:row.week,from:dateValue(row.periodFrom)!,to:dateValue(row.periodTo)!,legacy:row.week<=5};
  if(row.week>5)throw Error("Client readiness interval is missing its saved dates");
@@ -60,17 +92,24 @@ export function clientReadinessPlan(c:ClientSchedule,entries:StoredWeek[],reques
  const stored=[...new Map(entries.map(row=>{const w=datedStoredWeek(row,c);return [keyOf(w),w] as const;})).values()];
  const legacyEnd=stored.filter(w=>w.legacy).reduce<string|null>((last,w)=>last===null?w.to:max(last,w.to),null);
  const currentDay=end&&end<today?end:today;
- const month=requestedMonth??(anchor?clientCycleKey(anchor,max(anchor,currentDay)):currentDay.slice(0,7));
- if(!anchor)return {month,from:null,to:null,agreementAligned:false,legacyThrough:legacyEnd,weeks:[] as DatedWeek[]};
- const cycle=clientCycle(anchor,month),currentStart=dateValue(c.currentAgreementStartOn);
+ const requestedKey=requestedMonth?.slice(0,7);
+ const month=requestedKey??(anchor?clientCycleKey(anchor,max(anchor,currentDay)):currentDay.slice(0,7));
+ const horizon=requestedKey?max(today,shiftMonth(requestedKey,1)+"-01"):today;
+ const periods=readinessPeriods(c,horizon);
+ const matching=requestedMonth?(requestedMonth.length===10?periods.filter(p=>p.from===requestedMonth):periods.filter(p=>p.from.startsWith(month+"-"))):[];
+ const cycle=requestedMonth?matching.at(-1):periods.find(p=>p.from<=today&&p.to>=today)??periods.filter(p=>p.to<today).at(-1)??periods[0];
+ const cycleOptions=readinessPeriods(c,today).map(({from,to})=>({from,to}));
+ if(cycle&&!cycleOptions.some(p=>p.from===cycle.from))cycleOptions.push({from:cycle.from,to:cycle.to});
+ const selection={month:cycle?.from.slice(0,7)??month,cycleStart:cycle?.from??null,cycleOptions,cycleStatus:cycle?(cycle.from>today?"upcoming":cycle.to<today?"previous":"current"):null};
+ if(!anchor||!cycle)return {...selection,from:null,to:null,agreementAligned:!!anchor,legacyThrough:legacyEnd,weeks:[] as DatedWeek[]};
  const weeks=new Map<string,DatedWeek>();
  const add=(w:DatedWeek)=>{if(w.from>=cycle.from&&w.from<=cycle.to)weeks.set(keyOf(w),w);};
  // Stored periods are never shifted, including on an early agreement end.
  for(const w of stored)add(w);
  if(legacyEnd){
-   for(const m of [month,shiftMonth(month,1)]){
+   for(const m of [selection.month,shiftMonth(selection.month,1)]){
      for(const w of monthWeeks(m,c.contractStartOn,null)){
-       if(w.to>legacyEnd||(end&&w.from>end))continue;
+       if(w.to>legacyEnd||w.from<cycle.from||w.from>cycle.to)continue;
        const legacy={storageMonth:m,storageWeek:w.week,from:w.from,to:w.to,legacy:true};
        if(!weeks.has(keyOf(legacy))&&!stored.some(old=>old.from<=legacy.to&&old.to>=legacy.from))add(legacy);
      }
@@ -83,8 +122,7 @@ export function clientReadinessPlan(c:ClientSchedule,entries:StoredWeek[],reques
    const normalFrom=iso(date(cycle.from)+n*7*DAY);if(normalFrom>cycle.to)break;
    let from=max(normalFrom,anchor);
    if(legacyEnd)from=max(from,nextDay(legacyEnd));
-   if(currentStart)from=max(from,currentStart);
-   const to=min(min(iso(date(normalFrom)+6*DAY),cycle.to),end??cycle.to);
+   const to=min(iso(date(normalFrom)+6*DAY),cycle.to);
    if(from>to)continue;
    // Split only UNSAVED empty time, not previously recorded movements.
    const occupied=stored.filter(w=>w.from<=to&&w.to>=from).sort((a,b)=>a.from.localeCompare(b.from));
@@ -98,5 +136,5 @@ export function clientReadinessPlan(c:ClientSchedule,entries:StoredWeek[],reques
    }
    insert(from,to);
  }
- return {month,from:cycle.from,to:cycle.to,agreementAligned:true,legacyThrough:legacyEnd,weeks:[...weeks.values()].sort((a,b)=>a.from.localeCompare(b.from)||a.storageWeek-b.storageWeek)};
+ return {...selection,from:cycle.from,to:cycle.to,agreementAligned:true,legacyThrough:legacyEnd,weeks:[...weeks.values()].sort((a,b)=>a.from.localeCompare(b.from)||a.storageWeek-b.storageWeek)};
 }

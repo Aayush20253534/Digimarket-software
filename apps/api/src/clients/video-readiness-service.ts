@@ -2,7 +2,8 @@ import {businessCycle,agencyToday} from "@digimarket/contracts";
 import {Prisma,type PrismaClient} from "@digimarket/db";
 import type {Principal} from "../auth/service";
 import {AuthError,forbidden} from "../auth/errors";
-import {monthWeeks,clientReadinessPlan,datedStoredWeek,compareStoredWeeks,shiftMonth,type StoredWeek} from "./readiness-weeks";
+import {monthWeeks,clientReadinessPlan,datedStoredWeek,compareStoredWeeks,shiftMonth,readinessPeriods,type StoredWeek,type ClientSchedule} from "./readiness-weeks";
+import {withReadinessHistory} from "./readiness-history";
 export {monthWeeks} from "./readiness-weeks";
 
 const clientMissing=()=>new AuthError(404,"NOT_FOUND","Client not found");
@@ -99,10 +100,10 @@ export class ClientVideoReadinessService{
    this.db.clientVideoWeek.findMany({where,select:videoCycleSelect}),
    this.db.clientPostWeek.findMany({where,select:{month:true,week:true,periodFrom:true,periodTo:true}})
   ]);
-  return this.calculateClientCycle(client,entries,other,month,today);
+  return this.calculateClientCycle(await withReadinessHistory(this.db,actor.organizationId,clientId,client),entries,other,month,today);
  }
  /** Pure calculation shared by single-client and batched reads; no storage writes. */
- calculateClientCycle(client:Awaited<ReturnType<ClientVideoReadinessService["allowed"]>>,entries:VideoCycleRow[],other:StoredWeek[],month:string|undefined,today:string){
+ calculateClientCycle(client:Awaited<ReturnType<ClientVideoReadinessService["allowed"]>> & ClientSchedule,entries:VideoCycleRow[],other:StoredWeek[],month:string|undefined,today:string){
   const clientId=client.id;
   const plan=clientReadinessPlan(client,[...entries,...other],month,today);
   const before=entries.filter(row=>!plan.from||datedStoredWeek(row,client).from<plan.from);
@@ -117,7 +118,7 @@ export class ClientVideoReadinessService{
     
     version:row?.version??0,note:row?.note??"",updatedAt:row?.updatedAt?.toISOString()??null,updatedBy:row?.updatedBy.displayName??null};
   });
-  return {clientId,clientName:client.businessName,month:plan.month,from:plan.from,to:plan.to,legacyThrough:plan.legacyThrough,agreementAligned:plan.agreementAligned,
+  return {clientId,clientName:client.businessName,month:plan.month,cycleStart:plan.cycleStart,cycleOptions:plan.cycleOptions,cycleStatus:plan.cycleStatus,from:plan.from,to:plan.to,legacyThrough:plan.legacyThrough,agreementAligned:plan.agreementAligned,
    contractStartOn:client.contractStartOn?.toISOString().slice(0,10)??null,contractEndOn:(client.agreementEndedOn??client.contractEndOn)?.toISOString().slice(0,10)??null,
    openingStock,readyThisMonth:weeks.reduce((n,w)=>n+w.readyAdded,0),deliveredThisMonth:weeks.reduce((n,w)=>n+w.delivered,0),remainingStock:remaining,weeks,
    totalStock:entries.reduce((n,r)=>n+r.readyAdded-r.delivered,0),
@@ -128,7 +129,7 @@ export class ClientVideoReadinessService{
   await this.allowed(actor,clientId,true);
   try{
    return await this.db.$transaction(async tx=>{
-    const client=await tx.client.findFirstOrThrow({where:{id:clientId,organizationId:actor.organizationId},select:{contractStartOn:true,contractEndOn:true,agreementEndedOn:true,currentAgreementStartOn:true}});
+    const client=await withReadinessHistory(tx,actor.organizationId,clientId,await tx.client.findFirstOrThrow({where:{id:clientId,organizationId:actor.organizationId},select:{contractStartOn:true,contractEndOn:true,agreementEndedOn:true,currentAgreementStartOn:true}}));
     const rows=await tx.clientVideoWeek.findMany({
      where:{organizationId:actor.organizationId,clientId},
      orderBy:[{month:"asc"},{week:"asc"}],
@@ -142,11 +143,11 @@ export class ClientVideoReadinessService{
     let slot=existing?datedStoredWeek(existing,client):null;
     if(!slot&&clientMode){
       // Storage keys are actual start month/day, not the display week number.
-      for(const candidate of [month,shiftMonth(month,-1)]){
+      for(const candidate of readinessPeriods(client,shiftMonth(month,1)+"-01").filter(p=>p.from.slice(0,7)<=month&&p.to.slice(0,7)>=month).map(p=>p.from)){
         const plan=clientReadinessPlan(client,all,candidate,agencyToday());
         slot=plan.weeks.find(w=>w.storageMonth===month&&w.storageWeek===week)??null;if(slot)break;
       }
-    }else if(!slot&&!clientMode&&week<=5&&!all.some(r=>r.week>5)){
+    }else if(!slot&&!clientMode&&!client.currentAgreementStartOn&&week<=5&&!all.some(r=>r.week>5)){
       const legacy=monthWeeks(month,client.contractStartOn,client.contractEndOn).find(r=>r.week===week);
       if(legacy)slot={storageMonth:month,storageWeek:week,from:legacy.from,to:legacy.to,legacy:true};
     }

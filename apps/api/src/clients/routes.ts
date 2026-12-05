@@ -38,6 +38,7 @@ export function registerClientRoutes(app:Express,auth:AuthService) {
  });
  // Stored week keys remain unchanged; cycle views return the original save keys.
  const month=z.string().regex(/^[0-9]{4}-(0[1-9]|1[0-2])$/);
+ const cycleKey=z.union([month,z.iso.date()]);
  const weekNumber=z.coerce.number().int().min(1).max(36);
  const videoWeekInput=z.strictObject({month,readyAdded:z.number().int().min(0).max(10000),
   delivered:z.number().int().min(0).max(10000),
@@ -51,7 +52,7 @@ export function registerClientRoutes(app:Express,auth:AuthService) {
   res.set("Cache-Control","no-store");
   const basis=parse(z.enum(["calendar","cycle","client"]).default("calendar"),req.query.basis);
   const clientId=parse(id,req.params.id);
-  if(basis==="client"){res.json({data:await videos.clientCycle(actor(res),clientId,parse(month.optional(),req.query.month))});return;}
+  if(basis==="client"){res.json({data:await videos.clientCycle(actor(res),clientId,parse(cycleKey.optional(),req.query.month))});return;}
   res.json({data:await videos[basis==="cycle"?"cycle":"monthly"](actor(res),clientId,parse(month,req.query.month))});
  });
  app.put(root+"/:id/video-readiness/:week",authenticated,async(req,res)=>{
@@ -66,7 +67,7 @@ export function registerClientRoutes(app:Express,auth:AuthService) {
   res.set("Cache-Control","no-store");
   const basis=parse(z.enum(["calendar","cycle","client"]).default("calendar"),req.query.basis);
   const clientId=parse(id,req.params.id);
-  if(basis==="client"){res.json({data:await posts.clientCycle(actor(res),clientId,parse(month.optional(),req.query.month))});return;}
+  if(basis==="client"){res.json({data:await posts.clientCycle(actor(res),clientId,parse(cycleKey.optional(),req.query.month))});return;}
   res.json({data:await posts[basis==="cycle"?"cycle":"monthly"](actor(res),clientId,parse(month,req.query.month))});
  });
  app.put(root+"/:id/post-readiness/:week",authenticated,async(req,res)=>{

@@ -12,7 +12,7 @@ type PostWeek={
  updatedAt:string|null;updatedBy:string|null;
 };
 type Monthly={
- clientId:string;clientName:string;month:string;openingStock:number;from?:string|null;to?:string|null;legacyThrough?:string|null;
+ clientId:string;clientName:string;month:string;openingStock:number;from?:string|null;to?:string|null;legacyThrough?:string|null;cycleStart?:string|null;cycleOptions?:{from:string;to:string}[];cycleStatus?:"upcoming"|"previous"|"current"|null;
  contractStartOn:string|null;contractEndOn:string|null;agreementAligned:boolean;
  readyThisMonth:number;deliveredThisMonth:number;remainingStock:number;
  festivalOpeningStock:number;festivalReadyThisMonth:number;festivalDeliveredThisMonth:number;
@@ -41,7 +41,7 @@ export function ClientPostReadiness({clientId,month:externalMonth,onMonthChange}
  const isFestival=category==="festival";
  const requestedMonth=externalMonth??internalMonth;
  const [data,setData]=useState<Monthly|null>(null);
- const month=requestedMonth||data?.month||"";
+ const month=requestedMonth||data?.cycleStart||data?.month||"";
  const [drafts,setDrafts]=useState<Record<number,Draft>>({});
  const [loading,setLoading]=useState(true),[saving,setSaving]=useState<number|null>(null);
  const [error,setError]=useState(""),[success,setSuccess]=useState("");
@@ -87,7 +87,7 @@ export function ClientPostReadiness({clientId,month:externalMonth,onMonthChange}
   setSaving(w.week);setError("");setSuccess("");
   try{
    await request("/clients/"+clientId+"/post-readiness/"+(w.storageWeek??w.week),{method:"PUT",body:{
-    month:w.storageMonth??month,clientCycle:true,readyAdded:Number(v.readyAdded),delivered:Number(v.delivered),
+    month:w.storageMonth??month.slice(0,7),clientCycle:true,readyAdded:Number(v.readyAdded),delivered:Number(v.delivered),
     note:v.note.trim(),version:w.version,
     festivalReadyAdded:Number(v.festivalReadyAdded),
     festivalDelivered:Number(v.festivalDelivered),festivalNote:v.festivalNote.trim()
@@ -103,8 +103,10 @@ export function ClientPostReadiness({clientId,month:externalMonth,onMonthChange}
    <div><h2 className="flex items-center gap-2"><Newspaper size={21}/>Post Readiness</h2>
     <p>Track regular posts and festival creatives in separate weekly inventories, each carrying unused stock into the next cycle.</p></div>
    <div className="flex items-end gap-2 flex-wrap">
-    <label className="text-sm space-y-1"><span className="block">Client cycle start month</span>
-     <input type="month" className="field" value={month} min={data?.contractStartOn?.slice(0,7)??"2026-10"} max="2099-12" onChange={e=>changeMonth(e.target.value)}/></label>
+    <label className="text-sm space-y-1"><span className="block">Client service cycle</span>
+     {data?.cycleOptions?.length?<select className="field" value={data.cycleStart??""} onChange={e=>changeMonth(e.target.value)}>
+      {data.cycleOptions.map(c=><option key={c.from} value={c.from}>{formatDate(c.from)} – {formatDate(c.to)}</option>)}
+     </select>:<input type="month" className="field" value={month.slice(0,7)} min={data?.contractStartOn?.slice(0,7)??"2026-10"} max="2099-12" onChange={e=>changeMonth(e.target.value)}/>} </label>
     <button className="aw-client-btn" type="button" disabled={loading||saving!==null} onClick={()=>void load()}>
      <RefreshCw size={15}/>Refresh
     </button>
@@ -117,13 +119,13 @@ export function ClientPostReadiness({clientId,month:externalMonth,onMonthChange}
     onClick={()=>{setCategory("festival");setSuccess("");}}><CalendarDays size={16}/>Festival posts</button>
    <span className="aw-client-muted text-sm">Counts are independent; switching tabs keeps unsaved entries until refresh.</span>
   </div>
-  <div className="aw-client-cycle-summary"><strong>{data?.from&&data.to?formatDate(data.from)+" – "+formatDate(data.to):"Client service cycle"}</strong><span>Monthly anniversary · Independent of agency finance cycles</span>{data?.legacyThrough&&<small>Historical weeks retain their saved dates; any crossing week is shown in its start cycle.</small>}</div>
+  <div className="aw-client-cycle-summary"><strong>{data?.from&&data.to?formatDate(data.from)+" – "+formatDate(data.to):"Client service cycle"}</strong><span>{data?.cycleStatus?data.cycleStatus[0]!.toUpperCase()+data.cycleStatus.slice(1)+" cycle · ":""}Renewal-aligned · Independent of agency finance cycles</span>{data?.legacyThrough&&<small>Historical weeks retain their saved dates; any crossing week is shown in its start cycle.</small>}</div>
   {error&&<p className="aw-client-alert" role="alert">{error}</p>}
   {success&&<p className="aw-client-success" role="status">{success}</p>}
   {loading?<Spinner label="Loading weekly post status…"/>:data&&<>
    <p className="aw-client-muted text-sm">
     {data.agreementAligned
-     ?"Agreement period: "+formatDate(data.contractStartOn!)+" to "+(data.contractEndOn?formatDate(data.contractEndOn):"open-ended")+". Monthly weeks restart on the agreement anniversary."
+     ?"Agreement period: "+formatDate(data.contractStartOn!)+" to "+(data.contractEndOn?formatDate(data.contractEndOn):"open-ended")+". Monthly weeks restart on the current agreement or renewal anniversary."
      :"Contract start date is missing from this client profile. Set the agreement start date to enable client-cycle editing. Existing stock is retained."}
    </p>
    <div className="aw-client-statrow">
@@ -176,7 +178,7 @@ export function ClientPostReadiness({clientId,month:externalMonth,onMonthChange}
     </table>
    </div>
    <div className="aw-client-muted text-sm space-y-1">
-    <p>New weeks restart at the client’s monthly anniversary and end at the cycle or agreement boundary. Previously recorded weeks keep their original dates and quantities. Unused stock carries forward.</p>
+    <p>New weeks restart at the client’s actual renewal-aligned cycle start and end at the cycle or agreement boundary. Previously recorded weeks keep their original dates and quantities. Unused stock carries forward.</p>
     <p><strong>Stock calculation:</strong> Each category has its own opening stock + newly ready posts − delivered posts. Regular and festival post counts never offset each other. A post enters stock when its design or copy is complete; delivering or publishing it reduces that category’s stock.</p>
     <p>Use festival notes for festival names and deadlines (e.g. Diwali, Holi). This tracker is manually maintained and does not automatically read content assets or social-media publishing status.</p>
     {!anyStock&&data.weeks.length>0&&<p>No {isFestival?"festival":"regular"} post quantities recorded for this cycle. Enter ready or delivered counts and save the week.</p>}

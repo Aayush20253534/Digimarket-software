@@ -60,3 +60,26 @@ describe("individual monthly client cycles",()=>{
   expect(clientReadinessPlan(schedule,[saved],"2026-11","2026-12-05").weeks.slice(0,2).map(w=>[w.from,w.to])).toEqual([["2026-11-25","2026-11-27"],["2026-11-28","2026-12-01"]]);
  });
 });
+
+describe("renewal-aligned service periods",()=>{
+ const renewed={contractStartOn:date("2026-10-30"),contractEndOn:date("2027-02-07"),currentAgreementStartOn:date("2026-12-07"),agreementHistory:[{start:"2026-10-30",end:"2026-11-30"}]};
+ it("retains the old period and restarts on December 7, without inventing a gap cycle",()=>{
+  expect(clientReadinessPlan(renewed,[],"2026-10-30","2026-12-08")).toMatchObject({from:"2026-10-30",to:"2026-11-30"});
+  const current=clientReadinessPlan(renewed,[],undefined,"2026-12-08");
+  expect(current).toMatchObject({from:"2026-12-07",to:"2027-01-06",cycleStatus:"current"});
+  expect(current.weeks[0]?.from).toBe("2026-12-07");
+  expect(current.cycleOptions.map(c=>c.from)).toEqual(["2026-10-30","2026-12-07","2027-01-07"]);
+  expect(clientReadinessPlan(renewed,[],undefined,"2026-12-04").cycleStatus).toBe("previous");
+  expect(clientReadinessPlan(renewed,[],"2026-11","2026-12-08").weeks).toEqual([]);
+ });
+ it("disambiguates two cycles starting in one month",()=>{
+  const same={...renewed,contractStartOn:date("2026-11-01"),currentAgreementStartOn:date("2026-11-07"),agreementHistory:[{start:"2026-11-01",end:"2026-11-30"}]};
+  expect(clientReadinessPlan(same,[],"2026-11-01","2026-11-10").to).toBe("2026-11-06");
+  expect(clientReadinessPlan(same,[],"2026-11-07","2026-11-10").from).toBe("2026-11-07");
+ });
+ it("preserves saved intervals across a changed anniversary",()=>{
+  const row={month:"2026-11",week:30,periodFrom:date("2026-11-25"),periodTo:date("2026-11-30")};
+  expect(clientReadinessPlan(renewed,[row],"2026-10-30","2026-12-08").weeks).toContainEqual({storageMonth:"2026-11",storageWeek:30,from:"2026-11-25",to:"2026-11-30",legacy:false});
+  expect(clientReadinessPlan(renewed,[row],undefined,"2026-12-08").weeks.every(w=>w.from>="2026-12-07")).toBe(true);
+ });
+});
