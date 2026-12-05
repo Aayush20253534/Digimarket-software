@@ -15,9 +15,13 @@ const actor=(id:string,org:string,keys:string[],roles:string[]=["ADMIN"]):Princi
 const full=["content.read","content.create","content.edit","content.manage","content.publish","content.approve",
  "clients.read","assets.read","approvals.submit","approvals.read","approvals.decide"];
 const fail=(n:number)=>(e:{status?:number})=>e.status===n;
+// Keep the scheduled fixture in the future on every CI run, with a matching UTC calendar window.
+const publishAt=new Date(Date.now()+7*24*60*60*1000).toISOString();
+const calendarStart=publishAt.slice(0,10)+"T00:00:00.000Z";
+const calendarEnd=new Date(Date.parse(calendarStart)+24*60*60*1000).toISOString();
 const createInput=(clientId:string)=>({clientId,title:"Café opening teaser",caption:"Coming soon!",
  platform:"INSTAGRAM" as const,format:"REEL" as const,
- hashtags:["#opening"],publishAt:"2026-12-01T10:30:00+05:30",assetIds:[] as string[]});
+ hashtags:["#opening"],publishAt,assetIds:[] as string[]});
 try{
  const org=await db.organization.create({data:{name:"Content CI A"}});
  const foreignOrg=await db.organization.create({data:{name:"Content CI B"}});
@@ -107,7 +111,7 @@ try{
  assert.equal((await db.contentPostRevision.count({where:{postId:draft.id}})),4);
  assert.equal((await db.approvalDecision.count({where:{requestId:{in:[one.approvalId,two.approvalId,three.approvalId]}}})),3);
  assert.equal((await content.list(lead,{limit:20,clientId:client.id,status:"PUBLISHED"})).items.length,1);
- assert.equal((await content.list(lead,{limit:20,start:"2026-12-01T00:00:00Z",end:"2026-12-02T00:00:00Z"})).items.length,1);
+ assert.equal((await content.list(lead,{limit:20,start:calendarStart,end:calendarEnd})).items.length,1);
  assert.equal((await db.outboxEvent.count({where:{organizationId:org.id,kind:"content.published"}})),1);
  assert.ok((await db.auditLog.count({where:{organizationId:org.id,entityType:"ContentPost"}}))>=8);
 
