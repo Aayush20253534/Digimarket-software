@@ -71,7 +71,7 @@ export function readinessPeriods(c:ClientSchedule,today:string){
  const history=c.agreementHistory??[];
  const prior=history.length?history:original&&original<current?[{start:original,end:previousDay(current)}]:[];
  return servicePeriods([...prior,{start:current,end:dateValue(c.agreementEndedOn??c.contractEndOn)}],today)
-  .map(({terms:_,...period})=>period);
+  .map(({from,to,displayTo,agreementStart})=>({from,to,displayTo,agreementStart}));
 }
 
 export function datedStoredWeek(row:StoredWeek,c:ClientSchedule):DatedWeek{
