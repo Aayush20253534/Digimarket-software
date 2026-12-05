@@ -5,6 +5,7 @@ import type { Principal } from "../auth/service";
 import { ClientsService } from "./service";
 import { ClientVideoReadinessService,monthWeeks } from "./video-readiness-service";
 import { ClientPostReadinessService } from "./post-readiness-service";
+import { ClientInfluencerShootService } from "./influencer-shoot-service";
 import { LeadsService } from "../leads/service";
 import { verifyAgreementExpiry } from "./agreement-expiry.integration";
 
@@ -234,5 +235,22 @@ try{
  assert.deepEqual(await db.clientPostWeek.findUniqueOrThrow({where:{id:savedPost.id}}),savedPost);
  await assert.rejects(()=>videos.saveWeek(manager,anniversaryClient.id,"2026-12",5,{readyAdded:1,delivered:0,version:0}),fail(422));
  await assert.rejects(()=>videos.saveWeek(external,anniversaryClient.id,slot.storageMonth,slot.storageWeek,{readyAdded:0,delivered:0,version:1},true),fail(404));
+ // Influencer counts are one total per exact service cycle, not weekly stock.
+ const influencer=new ClientInfluencerShootService(db,()=>"2026-12-05");
+ const shootClient=await db.client.create({data:{organizationId:org.id,createdById:owner.id,businessName:"Influencer CI",contractStartOn:new Date("2026-11-01"),contractEndOn:new Date("2027-01-05"),currentAgreementStartOn:new Date("2026-12-05")}});
+ await db.auditLog.create({data:{organizationId:org.id,actorId:owner.id,entityType:"Client",entityId:shootClient.id,action:"clients.agreement_renewed",beforeRedacted:{startOn:"2026-11-01",endOn:"2026-11-30",serviceEndOn:"2026-11-30"},afterRedacted:{startOn:"2026-12-05",endOn:"2027-01-05"}}});
+ const shootReport=await influencer.list(manager,shootClient.id);
+ assert.deepEqual(shootReport.cycles.map(c=>[c.from,c.to,c.videoCount]),[["2026-11-01","2026-11-30",0],["2026-12-05","2027-01-05",0]]);
+ assert.equal(shootReport.selectedFrom,"2026-12-05");
+ await influencer.save(manager,shootClient.id,"2026-11-01",{videoCount:3,version:0});
+ await influencer.save(team,shootClient.id,"2026-12-05",{videoCount:2,note:"Two influencer reels",version:0});
+ await influencer.save(manager,shootClient.id,"2026-12-05",{videoCount:4,version:1});
+ assert.deepEqual((await influencer.list(viewer,shootClient.id)).cycles.map(c=>c.videoCount),[3,4]);
+ assert.equal(await db.clientVideoWeek.count({where:{clientId:shootClient.id}}),0);
+ await assert.rejects(()=>influencer.save(manager,shootClient.id,"2026-12-01",{videoCount:1,version:0}),fail(422));
+ await assert.rejects(()=>influencer.save(manager,shootClient.id,"2026-12-05",{videoCount:1,version:1}),fail(409));
+ await assert.rejects(()=>influencer.save(viewer,shootClient.id,"2026-12-05",{videoCount:1,version:2}),fail(403));
+ await assert.rejects(()=>influencer.list(external,shootClient.id),fail(404));
+ await assert.rejects(()=>influencer.save(external,shootClient.id,"2026-12-05",{videoCount:1,version:2}),fail(404));
  console.info("Module 8 PASS: no manual clients, automatic lead approval, common tenant visibility and safe client editing.");
 }finally{await db.$disconnect();}

@@ -232,6 +232,7 @@ model Organization {
   salaryFundingCredits SalaryFundingCredit[]
   clientVideoWeeks ClientVideoWeek[]
   clientPostWeeks ClientPostWeek[]
+  clientInfluencerCycles ClientInfluencerCycle[]
   auditLogs       AuditLog[]
   outboxEvents    OutboxEvent[]
   notifications Notification[]
@@ -324,6 +325,7 @@ model User {
   clientsManaged Client[] @relation("ClientManager")
   videoWeeksUpdated ClientVideoWeek[] @relation("ClientVideoWeekUpdater")
   postWeeksUpdated ClientPostWeek[] @relation("ClientPostWeekUpdater")
+  influencerCyclesUpdated ClientInfluencerCycle[] @relation("ClientInfluencerCycleUpdater")
   reviewCardsCreated ReviewCard[] @relation("ReviewCardCreator")
   assetsCreated Asset[] @relation("AssetCreator")
   assetIntentsCreated AssetUploadIntent[] @relation("AssetIntentCreator")
@@ -710,6 +712,7 @@ model Client {
   reviewCards ReviewCard[]
   videoWeeks ClientVideoWeek[]
   postWeeks ClientPostWeek[]
+  influencerCycles ClientInfluencerCycle[]
   revenueRecognitions RevenueRecognition[]
   @@index([organizationId,status,updatedAt])
   @@index([organizationId,businessName])
@@ -1757,4 +1760,23 @@ model DocumentDraft {
   organization Organization @relation(fields:[organizationId], references:[id], onDelete: Restrict)
   user User @relation(fields:[userId], references:[id], onDelete: Restrict)
   @@id([organizationId,userId,kind])
+}
+
+// One independent influencer video total per actual client service cycle.
+model ClientInfluencerCycle {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  clientId String @db.Uuid
+  cycleStart DateTime @db.Date
+  videoCount Int @default(0)
+  note String? @db.VarChar(500)
+  version Int @default(1)
+  updatedById String @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  organization Organization @relation(fields:[organizationId],references:[id],onDelete:Restrict)
+  client Client @relation(fields:[clientId],references:[id],onDelete:Restrict)
+  updatedBy User @relation("ClientInfluencerCycleUpdater",fields:[updatedById],references:[id],onDelete:Restrict)
+  @@unique([clientId,cycleStart])
+  @@index([organizationId,cycleStart])
 }

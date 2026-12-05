@@ -5,6 +5,7 @@ import {useParams} from "next/navigation";
 import {ArrowLeft,CalendarDays,CheckCircle2,RefreshCw,Users,FolderOpen,Video,Newspaper,LayoutDashboard,Wallet,History,PhoneCall,Mail,Globe,Instagram,Facebook,MapPin} from "lucide-react";
 import {useAuth} from "@/components/auth-provider";
 import {ClientVideoReadiness} from "@/components/client-video-readiness";
+import {ClientInfluencerShoot} from "@/components/client-influencer-shoot";
 import {ClientAdBudgetSpent} from "@/components/client-ad-budget-spent";
 import {ClientPostReadiness} from "@/components/client-post-readiness";
 import {SalesWorkspaceNav} from "@/components/sales-workspace-nav";
@@ -25,7 +26,7 @@ type Detail={id:string;businessName:string;businessType:string|null;phone:string
  sourceLead:{id?:string;businessName:string;googleMapsUrl?:string|null}|null;contacts:Contact[];websiteUrl?:string|null;instagramUrl?:string|null;facebookUrl?:string|null;onboarding?:Onboarding[];currentAgreementStartOn?:string|null;createdAt?:string};
 type Editing={businessName:string;businessType:string;phone:string;email:string;location:string;notes:string;
  contractStartOn:string;contractEndOn:string;monthlyFee:string;profitSharePercent:string;feeType:"fixed"|"profit";monthlyAdBudget:string;status:Status;websiteUrl:string;instagramUrl:string;facebookUrl:string};
-const tabs=[["overview","Overview",LayoutDashboard],["agreement","Agreement",CalendarDays],["video","Video readiness",Video],["ad-budget","Ad Budget Spent",Wallet],["post","Post readiness",Newspaper],["finance","Finance",Wallet],["contacts","Contacts",Users],["files","Files & Assets",FolderOpen],["history","History",History]] as const;
+const tabs=[["overview","Overview",LayoutDashboard],["agreement","Agreement",CalendarDays],["video","Video readiness",Video],["influencer","Influencer Shoot",Users],["ad-budget","Ad Budget Spent",Wallet],["post","Post readiness",Newspaper],["finance","Finance",Wallet],["contacts","Contacts",Users],["files","Files & Assets",FolderOpen],["history","History",History]] as const;
 function formFrom(c:Detail):Editing{return {
  businessName:c.businessName,businessType:c.businessType??"",phone:c.phone??"",email:c.email??"",location:c.location??"",notes:c.notes??"",
  contractStartOn:c.contractStartOn?.slice(0,10)??"",contractEndOn:c.contractEndOn?.slice(0,10)??"",
@@ -109,7 +110,7 @@ export default function ClientWorkspacePage(){
    {tab==="overview"&&<div className="aw-client-overview-grid">
  <section className="aw-client-panel"><div className="aw-client-panel-heading"><div><h2>Content readiness</h2><p>{overview?.readiness.from&&overview.readiness.to?overview.readiness.from+" – "+overview.readiness.to:overview?"Set agreement start date to configure the client cycle":"Loading client service cycle…"}</p></div></div>
  {overview?<div className="aw-client-metrics">{[["Videos ready",overview.readiness.videos],["Regular posts ready",overview.readiness.posts],["Festival posts ready",overview.readiness.festival],["Videos delivered this cycle",overview.readiness.videosDelivered],["Posts delivered this cycle",overview.readiness.postsDelivered],["Festival posts delivered this cycle",overview.readiness.festivalDelivered]].map(([label,value])=><div className="aw-client-stat" key={label}><span>{label}</span><strong>{value}</strong></div>)}</div>:<p className="aw-client-muted">{overviewError||"Loading readiness…"}</p>}
- <div className="aw-client-actions"><button className="aw-client-btn" onClick={()=>setTab("video")}>Video readiness</button><button className="aw-client-btn" onClick={()=>setTab("post")}>Post readiness</button></div></section>
+ <div className="aw-client-actions"><button className="aw-client-btn" onClick={()=>setTab("video")}>Video readiness</button><button className="aw-client-btn" onClick={()=>setTab("influencer")}>Influencer Shoot</button><button className="aw-client-btn" onClick={()=>setTab("post")}>Post readiness</button></div></section>
  <section className="aw-client-panel"><h2>Notes &amp; onboarding</h2>{canEdit&&overview?<form className="aw-client-form" onSubmit={saveAccount}><div className="aw-client-form-grid"><label className="aw-client-wide">Account notes<textarea className="field" rows={3} maxLength={2000} value={accountNote} onChange={e=>setAccountNote(e.target.value)}/></label></div><h3>Onboarding checklist</h3>{clientOnboardingSchema.options.map(k=><label className="aw-client-check" key={k}><input type="checkbox" checked={onboarding.includes(k)} onChange={e=>setOnboarding(v=>e.target.checked?[...v,k]:v.filter(x=>x!==k))}/>{checklistLabels[k]}</label>)}<button className="aw-client-primary" disabled={busy}>Save account details</button></form>:<div className="space-y-2"><p>{client.notes||"No account notes"}</p>{clientOnboardingSchema.options.map(k=><p key={k}>{(client.onboarding??[]).includes(k)?"✓":"○"} {checklistLabels[k]}</p>)}</div>}</section>
  </div>}
   {tab==="finance"&&canFinance&&<ClientAdBudgetSpent clientId={client.id} agreementEnd={(client.agreementEndedOn??client.contractEndOn)?.slice(0,10)??null} summaryOnly/>}
@@ -126,6 +127,7 @@ export default function ClientWorkspacePage(){
     <p className="aw-client-muted">You do not have access to the shared asset library.</p>}
   </section>}
   {tab==="video"&&<ClientVideoReadiness clientId={client.id}/>}
+  {tab==="influencer"&&<ClientInfluencerShoot key={client.id} clientId={client.id}/>}
    {tab==="ad-budget"&&canFinance&&<ClientAdBudgetSpent clientId={client.id} agreementEnd={(client.agreementEndedOn??client.contractEndOn)?.slice(0,10)??null}/>}
   {tab==="post"&&<ClientPostReadiness clientId={client.id}/>}
    {tab==="agreement"&&<section className="aw-client-panel"><div className="aw-client-panel-heading"><div><h2>Client profile & agreement</h2><p>Keep account information and commercial terms tied to the original client record.</p></div><span className="aw-client-muted">Revision {client.version}</span></div>

@@ -8,6 +8,7 @@ import { AuthError, unauthorized } from "../auth/errors";
 import { ClientsService } from "./service";
 import { ClientVideoReadinessService } from "./video-readiness-service";
 import { ClientPostReadinessService } from "./post-readiness-service";
+import { ClientInfluencerShootService } from "./influencer-shoot-service";
 const id=z.uuid();
 function parse<T>(schema:z.ZodType<T>,value:unknown):T {
  const result=schema.safeParse(value);
@@ -18,6 +19,7 @@ export function registerClientRoutes(app:Express,auth:AuthService) {
  const svc=new ClientsService(auth.database);
  const videos=new ClientVideoReadinessService(auth.database);
  const posts=new ClientPostReadinessService(auth.database);
+ const influencer=new ClientInfluencerShootService(auth.database);
  const authenticated=async(req:Request,res:Response,next:NextFunction)=>{
    try{
      const token=req.get("authorization");
@@ -74,6 +76,16 @@ export function registerClientRoutes(app:Express,auth:AuthService) {
   const body=parse(postWeekInput,req.body);
   const data=await posts.saveWeek(actor(res),parse(id,req.params.id),body.month,
    parse(weekNumber,req.params.week),body,body.clientCycle===true);
+   await workspaceReadCache().invalidateOrganization(actor(res).organizationId);
+   res.json({data});
+ });
+ const influencerInput=z.strictObject({videoCount:z.number().int().min(0).max(10000),note:z.string().trim().max(500).optional(),version:z.number().int().min(0)});
+ app.get(root+"/:id/influencer-shoot",authenticated,async(req,res)=>{
+   res.set("Cache-Control","no-store");
+   res.json({data:await influencer.list(actor(res),parse(id,req.params.id))});
+ });
+ app.put(root+"/:id/influencer-shoot/:cycleStart",authenticated,async(req,res)=>{
+   const data=await influencer.save(actor(res),parse(id,req.params.id),parse(z.iso.date(),req.params.cycleStart),parse(influencerInput,req.body));
    await workspaceReadCache().invalidateOrganization(actor(res).organizationId);
    res.json({data});
  });
