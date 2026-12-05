@@ -15,7 +15,7 @@ import {agencyToday,clientOnboardingSchema} from "@digimarket/contracts";
 import {DirectoryModal} from "@/components/directory-modal";
 
 type Status="ACTIVE"|"PAUSED"|"ARCHIVED"|"EXPIRED";
-type ClientTab="overview"|"video"|"ad-budget"|"post"|"agreement"|"contacts"|"files"|"finance"|"history";
+type ClientTab=(typeof tabs)[number][0];
 type Onboarding=typeof clientOnboardingSchema.options[number];
 type Overview={cycle:{key:string};readiness:{from?:string|null;to?:string|null;videos:number;posts:number;festival:number;videosDelivered:number;postsDelivered:number;festivalDelivered:number};financial:{invoiceCount:number;invoiceTotal:string;invoicePaid:string;invoiceOutstanding:string;verifiedPayments:string;paymentCount:number;funds:{received:string;spent:string;closing:string;refunded:string}|null}|null;history:{id:string;action:string;createdAt:string;actor:{displayName:string}|null;beforeRedacted?:Record<string,unknown>;afterRedacted?:Record<string,unknown>}[]};
 const checklistLabels:Record<Onboarding,string>={AGREEMENT:"Agreement completed",BRAND_ASSETS:"Brand assets received",ACCOUNT_ACCESS:"Account access received",STRATEGY:"Strategy agreed",BILLING:"Billing setup completed"};
