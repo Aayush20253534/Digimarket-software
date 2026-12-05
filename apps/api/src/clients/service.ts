@@ -56,12 +56,12 @@ export class ClientsService {
      select:{id:true,businessName:true,businessType:true,phone:true,email:true,location:true,
        status:true,sourceLeadId:true,version:true,createdAt:true,updatedAt:true,
        contractEndOn:true,agreementEndedOn:true,agreementEndReason:true,
-       health:true,manager:{select:{id:true,displayName:true}},monthlyFee:true,monthlyAdBudget:true,sourceLead:{select:{googleMapsUrl:true}},
+       health:true,manager:{select:{id:true,displayName:true}},monthlyFee:true,profitSharePercent:true,monthlyAdBudget:true,sourceLead:{select:{googleMapsUrl:true}},
        _count:{select:{contacts:true}}}});
    const more=rows.length>input.limit;
    const page=rows.slice(0,input.limit);
    const finance=a.permissions.has("finance.read.all");
-   const items=page.map(({monthlyFee,monthlyAdBudget,...row})=>({...row,monthlyFee:finance?monthlyFee:null,monthlyAdBudget:finance?monthlyAdBudget:null,agreementExpired:agreementExpired(row,today)}));
+   const items=page.map(({monthlyFee,profitSharePercent,monthlyAdBudget,...row})=>({...row,monthlyFee:finance?monthlyFee:null,profitSharePercent:finance?profitSharePercent:null,monthlyAdBudget:finance?monthlyAdBudget:null,agreementExpired:agreementExpired(row,today)}));
    const nextCursor=more?page.at(-1)?.id??null:null;
    if(!input.workspace)return {items,nextCursor,summary:undefined};
    const org={organizationId:a.organizationId},active={...org,status:"ACTIVE" as const,NOT:expired};
@@ -89,7 +89,7 @@ export class ClientsService {
      include:{contacts:{orderBy:[{isPrimary:"desc"},{createdAt:"asc"}]},
        sourceLead:{select:{id:true,businessName:true,status:true,googleMapsUrl:true}}}});
    const result={...client,agreementExpired:agreementExpired(client,this.today())};
-   return a.permissions.has("finance.read.all")?result:{...result,monthlyFee:null,monthlyAdBudget:null};
+   return a.permissions.has("finance.read.all")?result:{...result,monthlyFee:null,profitSharePercent:null,monthlyAdBudget:null};
  }
  async overview(a:Principal,id:string){
    const client=await this.existing(a,id),cycle=businessCycle(this.today());
@@ -163,12 +163,12 @@ export class ClientsService {
      if(priorStart&&input.startOn<priorStart)throw invalid("Renewal cannot precede the current agreement");
      if(expired&&priorEnd&&input.startOn<=priorEnd)throw invalid("Reactivation must begin after the previous agreement ended");
      if(!expired&&old.contractEndOn&&input.endOn<=old.contractEndOn.toISOString().slice(0,10))throw invalid("Renewal must extend the agreement end date");
-     const data={status:"ACTIVE" as const,currentAgreementStartOn:new Date(input.startOn+"T00:00:00Z"),contractEndOn:new Date(input.endOn+"T00:00:00Z"),agreementEndedOn:null,agreementEndReason:null,monthlyFee:input.monthlyFee,monthlyAdBudget:input.monthlyAdBudget,version:{increment:1}};
+     const data={status:"ACTIVE" as const,currentAgreementStartOn:new Date(input.startOn+"T00:00:00Z"),contractEndOn:new Date(input.endOn+"T00:00:00Z"),agreementEndedOn:null,agreementEndReason:null,monthlyFee:input.profitSharePercent!=null?null:input.monthlyFee??null,profitSharePercent:input.profitSharePercent??null,monthlyAdBudget:input.monthlyAdBudget,version:{increment:1}};
      const result=await tx.client.updateMany({where:{id,organizationId:a.organizationId,version:input.version},data});
      if(result.count!==1)throw conflict();
      await tx.auditLog.create({data:{organizationId:a.organizationId,actorId:a.userId,action:expired?"clients.reactivated":"clients.agreement_renewed",entityType:"Client",entityId:id,
-       beforeRedacted:{startOn:priorStart??null,endOn:old.contractEndOn?.toISOString().slice(0,10)??null,endedOn:old.agreementEndedOn?.toISOString().slice(0,10)??null,endReason:old.agreementEndReason,monthlyFee:old.monthlyFee?.toFixed(4)??null,monthlyAdBudget:old.monthlyAdBudget?.toFixed(4)??null,status:old.status},
-       afterRedacted:{startOn:input.startOn,endOn:input.endOn,monthlyFee:input.monthlyFee,monthlyAdBudget:input.monthlyAdBudget,reason:input.reason,version:input.version+1}}});
+       beforeRedacted:{startOn:priorStart??null,endOn:old.contractEndOn?.toISOString().slice(0,10)??null,endedOn:old.agreementEndedOn?.toISOString().slice(0,10)??null,endReason:old.agreementEndReason,monthlyFee:old.monthlyFee?.toFixed(4)??null,profitSharePercent:old.profitSharePercent?.toFixed(4)??null,monthlyAdBudget:old.monthlyAdBudget?.toFixed(4)??null,status:old.status},
+       afterRedacted:{startOn:input.startOn,endOn:input.endOn,monthlyFee:input.profitSharePercent!=null?null:input.monthlyFee??null,profitSharePercent:input.profitSharePercent??null,monthlyAdBudget:input.monthlyAdBudget,reason:input.reason,version:input.version+1}}});
      return {id,version:input.version+1,status:"ACTIVE"};
    });
  }
@@ -191,10 +191,10 @@ export class ClientsService {
    deny(a,"clients.edit");
    await this.existing(a,id);
    const {version,status,...fields}=input;
-   if(fields.monthlyFee!==undefined||fields.monthlyAdBudget!==undefined)deny(a,"finance.read.all");
+   if(fields.monthlyFee!==undefined||fields.profitSharePercent!==undefined||fields.monthlyAdBudget!==undefined)deny(a,"finance.read.all");
    if(fields.managerId&&!(await this.db.user.findFirst({where:{id:fields.managerId,organizationId:a.organizationId,status:"ACTIVE"},select:{id:true}})))throw invalid("Choose an active account manager from this organization");
    if(!status&&!privateFields.some(key=>fields[key]!==undefined)&&
-     !["contractStartOn","contractEndOn","monthlyFee","monthlyAdBudget","health","managerId","onboarding"].some(key=>fields[key as keyof typeof fields]!==undefined))throw invalid("At least one change is required");
+     !["contractStartOn","contractEndOn","monthlyFee","profitSharePercent","monthlyAdBudget","health","managerId","onboarding"].some(key=>fields[key as keyof typeof fields]!==undefined))throw invalid("At least one change is required");
    const data:Prisma.ClientUncheckedUpdateManyInput={version:{increment:1}};
    for(const key of privateFields){
      const value=fields[key];
@@ -210,9 +210,15 @@ export class ClientsService {
    if(fields.contractStartOn!==undefined)data.contractStartOn=fields.contractStartOn?new Date(fields.contractStartOn+"T00:00:00.000Z"):null;
    if(fields.contractEndOn!==undefined)data.contractEndOn=fields.contractEndOn?new Date(fields.contractEndOn+"T00:00:00.000Z"):null;
    if(fields.monthlyFee!==undefined)data.monthlyFee=fields.monthlyFee||null;
+   if(fields.profitSharePercent!==undefined)data.profitSharePercent=fields.profitSharePercent;
+   if(fields.profitSharePercent!=null){
+     if(fields.monthlyFee)throw invalid("Choose either a fixed service charge or profit share");
+     data.monthlyFee=null;
+   }else if(fields.monthlyFee) data.profitSharePercent=null;
    if(fields.monthlyAdBudget!==undefined)data.monthlyAdBudget=fields.monthlyAdBudget||null;
    const previous=await this.db.client.findUniqueOrThrow({where:{id}});
-   if(previous.currentAgreementStartOn&&((fields.monthlyFee!==undefined&&(fields.monthlyFee||null)!==(previous.monthlyFee?.toString()??null)&&(!previous.monthlyFee||!fields.monthlyFee||!previous.monthlyFee.equals(fields.monthlyFee)))||(fields.monthlyAdBudget!==undefined&&(fields.monthlyAdBudget||null)!==(previous.monthlyAdBudget?.toString()??null)&&(!previous.monthlyAdBudget||!fields.monthlyAdBudget||!previous.monthlyAdBudget.equals(fields.monthlyAdBudget)))))throw invalid("Use Renew agreement to change renewed commercial terms");
+   const changed=(value:unknown,old:Prisma.Decimal|null)=>value!==undefined&&(value===null?old!==null:old===null||!old.equals(String(value)));
+   if(previous.currentAgreementStartOn&&(changed(data.monthlyFee,previous.monthlyFee)||changed(data.profitSharePercent,previous.profitSharePercent)||changed(data.monthlyAdBudget,previous.monthlyAdBudget)))throw invalid("Use Renew agreement to change renewed commercial terms");
    if(previous.contractStartOn&&fields.contractStartOn!==undefined&&fields.contractStartOn!==previous.contractStartOn.toISOString().slice(0,10)){
      const [videos,posts]=await Promise.all([this.db.clientVideoWeek.count({where:{organizationId:a.organizationId,clientId:id}}),this.db.clientPostWeek.count({where:{organizationId:a.organizationId,clientId:id}})]);
      if(videos||posts)throw invalid("Agreement start cannot change after readiness records have been created");
@@ -233,7 +239,7 @@ export class ClientsService {
      await tx.auditLog.create({data:{organizationId:a.organizationId,actorId:a.userId,
        action:"clients.updated",entityType:"Client",entityId:id,
        afterRedacted:{version:updated.version,status:updated.status,health:updated.health,managerId:updated.managerId,onboarding:updated.onboarding}}});
-     return a.permissions.has("finance.read.all")?updated:{...updated,monthlyFee:null,monthlyAdBudget:null};
+     return a.permissions.has("finance.read.all")?updated:{...updated,monthlyFee:null,profitSharePercent:null,monthlyAdBudget:null};
    });
  }
  async endAgreement(a:Principal,id:string,input:ClientEndAgreementInput){

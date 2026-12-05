@@ -53,7 +53,7 @@ type AgencySettlementPage={
 };
 type FinancePolicy={category:string;active:boolean};
 type SalaryFinanceSummary={totalPaid:string;founderFunding:{founderUserId:string;name:string;amount:string}[]};
-type RecurringIncome={month:string;from?:string;to?:string;monthlyServiceTotal:string;monthlyAdBudgetTotal:string;monthlyCombinedTotal:string;items:{id:string;businessName:string;monthlyServiceCharge:string;monthlyAdBudget:string;monthlyCombined:string;contractEndOn:string|null}[]};
+type RecurringIncome={month:string;from?:string;to?:string;monthlyServiceTotal:string;monthlyAdBudgetTotal:string;monthlyCombinedTotal:string;items:{id:string;businessName:string;monthlyServiceCharge:string;profitSharePercent?:string|null;monthlyAdBudget:string;monthlyCombined:string;contractEndOn:string|null}[]};
 const zero:Totals={currency:"INR",postedIncome:"0.0000",postedExpense:"0.0000",postedNet:"0.0000",
   pendingIncome:"0.0000",pendingExpense:"0.0000",groups:[]};
 const modes=["CASH","UPI","BANK_TRANSFER","CARD","OTHER"] as const;
@@ -733,16 +733,16 @@ export function FinanceSectionWorkspace({section,categoryType="EXPENSE",directEx
     {forms&&!isFounder&&!loading&&!financeReady&&<div className="aw-finance-policy-warning" role="status">
     <span aria-hidden="true">i</span><p>Finance approvals are not active yet. An administrator can enable the FINANCE policy in <Link className="font-bold underline" href="/app/approvals">Approval workflows</Link>.</p>
    </div>}
-    {section==="agreements"&&canAll&&<div id="finance-recurring" className="aw-v5-finance-anchor"><Card title="Recurring income from client agreements" description="Monthly rates for active, unexpired agreements overlapping the selected dates. Ended agreements are excluded. These are projections, not received payments; ad budgets are separate from service revenue.">
+    {section==="agreements"&&canAll&&<div id="finance-recurring" className="aw-v5-finance-anchor"><Card title="Recurring income from client agreements" description="Monthly rates for active, unexpired agreements overlapping the selected dates. Ended agreements are excluded. These are fixed projections, not received payments. Variable profit shares are excluded from totals; ad budgets are separate from service revenue.">
       {recurring?<div className="space-y-4">
         <p className="text-sm text-slate-500">Period: {recurring.from??period.from} through {recurring.to??period.to} · Active client agreements</p>
         <div className="grid gap-3 sm:grid-cols-3">
-          <div><p className="text-sm">Monthly service charges</p><strong>{money(recurring.monthlyServiceTotal)}</strong></div>
+          <div><p className="text-sm">Fixed monthly service charges</p><strong>{money(recurring.monthlyServiceTotal)}</strong></div>
           <div><p className="text-sm">Monthly ad budgets</p><strong>{money(recurring.monthlyAdBudgetTotal)}</strong></div>
-          <div><p className="text-sm">Combined monthly commitment</p><strong>{money(recurring.monthlyCombinedTotal)}</strong></div>
+          <div><p className="text-sm">Known monthly commitment</p><strong>{money(recurring.monthlyCombinedTotal)}</strong></div>
         </div>
         <div className="overflow-x-auto"><table className="aw-finance-register"><thead><tr><th>Client</th><th>Service charge</th><th>Ad budget</th><th>Combined / month</th><th>Agreement ends</th></tr></thead>
-          <tbody>{recurring.items.map(c=><tr key={c.id}><td><Link href={"/app/clients/"+c.id} className="underline">{c.businessName}</Link></td><td>{money(c.monthlyServiceCharge)}</td><td>{money(c.monthlyAdBudget)}</td><td>{money(c.monthlyCombined)}</td><td>{c.contractEndOn??"Open-ended"}</td></tr>)}</tbody></table></div>
+          <tbody>{recurring.items.map(c=><tr key={c.id}><td><Link href={"/app/clients/"+c.id} className="underline">{c.businessName}</Link></td><td>{c.profitSharePercent!=null?Number(c.profitSharePercent).toLocaleString("en-IN",{maximumFractionDigits:4})+"% of profit":money(c.monthlyServiceCharge)}</td><td>{money(c.monthlyAdBudget)}</td><td>{c.profitSharePercent!=null?Number(c.profitSharePercent).toLocaleString("en-IN",{maximumFractionDigits:4})+"% of profit + "+money(c.monthlyAdBudget):money(c.monthlyCombined)}</td><td>{c.contractEndOn??"Open-ended"}</td></tr>)}</tbody></table></div>
         {!recurring.items.length&&<p className="text-sm">No active client agreements with monthly charges recorded for this work cycle.</p>}
       </div>:<p className="text-sm">Recurring agreement projection is unavailable.</p>}
     </Card></div>}

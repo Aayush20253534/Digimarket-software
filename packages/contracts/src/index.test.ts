@@ -135,3 +135,15 @@ describe("client workspace contracts",()=>{it("validates renewal, health and fil
   expect(financeBreakdownQuerySchema.safeParse({...period,categoryId:"00000000-0000-4000-8000-000000000001"}).success).toBe(true);
   expect(financeBreakdownQuerySchema.safeParse({...period,categoryId:"invalid"}).success).toBe(false);
  });
+
+describe("client profit share",()=>{
+ it("validates exclusive fixed and percentage renewal terms and percentage bounds",()=>{
+  const base={version:1,startOn:"2026-12-07",endOn:"2027-01-07",monthlyAdBudget:"3000",reason:"New terms"};
+  expect(clientRenewSchema.safeParse({...base,profitSharePercent:"25"}).success).toBe(true);
+  expect(clientRenewSchema.safeParse({...base,monthlyFee:"12000"}).success).toBe(true);
+  expect(clientRenewSchema.safeParse({...base,monthlyFee:"12000",profitSharePercent:"25"}).success).toBe(false);
+  expect(clientRenewSchema.safeParse(base).success).toBe(false);
+  for(const profitSharePercent of ["0","100.01","-1","25.00001"])expect(clientUpdateSchema.safeParse({version:1,profitSharePercent}).success).toBe(false);
+  expect(clientUpdateSchema.safeParse({version:1,monthlyFee:"",profitSharePercent:"100"}).success).toBe(true);
+ });
+});

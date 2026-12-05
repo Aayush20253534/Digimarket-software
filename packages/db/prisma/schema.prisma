@@ -686,6 +686,7 @@ model Client {
   agreementEndedOn DateTime? @db.Date
   agreementEndReason String? @db.VarChar(500)
   monthlyFee Decimal? @db.Decimal(19,4)
+  profitSharePercent Decimal? @db.Decimal(7,4)
   monthlyAdBudget Decimal? @db.Decimal(19,4)
   status ClientStatus @default(ACTIVE)
   version Int @default(1)

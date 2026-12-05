@@ -207,15 +207,17 @@ export const clientCreateSchema=z.strictObject({
  notes:z.string().trim().max(2000).optional(),
 });
 export type ClientCreateInput=z.infer<typeof clientCreateSchema>;
+const clientProfitShare=z.string().regex(/^(?:0|[1-9][0-9]{0,2})(?:[.][0-9]{1,4})?$/).refine(value=>Number(value)>0&&Number(value)<=100,"Profit share must be greater than 0 and at most 100 percent");
 export const clientUpdateSchema=clientCreateSchema.partial().extend({
  version:z.number().int().min(1),status:clientStatusSchema.optional(),
  health:clientHealthSchema.optional(),managerId:z.uuid().nullable().optional(),onboarding:z.array(clientOnboardingSchema).max(5).optional(),
  contractStartOn:z.union([z.iso.date(),z.literal("")]).optional(),
  contractEndOn:z.union([z.iso.date(),z.literal("")]).optional(),
  monthlyFee:z.union([z.string().regex(/^(?:0|[1-9][0-9]{0,14})(?:[.][0-9]{1,4})?$/),z.literal("")]).optional(),
+ profitSharePercent:clientProfitShare.nullable().optional(),
  monthlyAdBudget:z.union([z.string().regex(/^(?:0|[1-9][0-9]{0,14})(?:[.][0-9]{1,4})?$/),z.literal("")]).optional(),
 }).strict().refine(x=>!x.contractStartOn||!x.contractEndOn||x.contractStartOn<=x.contractEndOn,
- {message:"Contract start must not exceed end date"});
+ {message:"Contract start must not exceed end date"}).refine(x=>!x.profitSharePercent||!x.monthlyFee,"Choose either a fixed service charge or profit share");
 export type ClientUpdateInput=z.infer<typeof clientUpdateSchema>;
 export const clientEndAgreementSchema=z.strictObject({
  version:z.number().int().min(1),endedOn:z.iso.date(),reason:z.string().trim().min(4).max(500),
@@ -223,10 +225,11 @@ export const clientEndAgreementSchema=z.strictObject({
 export type ClientEndAgreementInput=z.infer<typeof clientEndAgreementSchema>;
 export const clientRenewSchema=z.strictObject({
  version:z.number().int().min(1),startOn:z.iso.date(),endOn:z.iso.date(),
- monthlyFee:z.string().regex(/^(?:0|[1-9][0-9]{0,14})(?:[.][0-9]{1,4})?$/),
+ monthlyFee:z.string().regex(/^(?:0|[1-9][0-9]{0,14})(?:[.][0-9]{1,4})?$/).optional(),
+ profitSharePercent:clientProfitShare.nullable().optional(),
  monthlyAdBudget:z.string().regex(/^(?:0|[1-9][0-9]{0,14})(?:[.][0-9]{1,4})?$/),
  reason:z.string().trim().min(4).max(500)
-}).refine(x=>x.startOn<=x.endOn,"End date precedes start date");
+}).refine(x=>x.startOn<=x.endOn,"End date precedes start date").refine(x=>(x.monthlyFee!==undefined)!=(x.profitSharePercent!=null),"Choose either a fixed service charge or profit share");
 export type ClientRenewInput=z.infer<typeof clientRenewSchema>;
 export const clientListQuerySchema=z.strictObject({
  q:z.string().trim().max(100).optional(),status:clientStatusSchema.optional(),

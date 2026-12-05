@@ -32,15 +32,15 @@ export class FinanceService {
       where:{organizationId:actor.organizationId,status:"ACTIVE",NOT:expiredAgreementWhere(this.today()),
         OR:[{currentAgreementStartOn:{lt:periodEnd}},{currentAgreementStartOn:null,OR:[{contractStartOn:null},{contractStartOn:{lt:periodEnd}}]}],
         AND:[{OR:[{contractEndOn:null},{contractEndOn:{gte:periodStart}}]}]},
-      select:{id:true,businessName:true,monthlyFee:true,monthlyAdBudget:true,contractStartOn:true,currentAgreementStartOn:true,contractEndOn:true},
+      select:{id:true,businessName:true,monthlyFee:true,profitSharePercent:true,monthlyAdBudget:true,contractStartOn:true,currentAgreementStartOn:true,contractEndOn:true},
       orderBy:{businessName:"asc"},
     });
     const zero=new Prisma.Decimal(0);
     let serviceTotal=zero,adBudgetTotal=zero;
-    const items=clients.filter(c=>c.monthlyFee!==null||c.monthlyAdBudget!==null).map(c=>{
+    const items=clients.filter(c=>c.monthlyFee!==null||c.profitSharePercent!=null||c.monthlyAdBudget!==null).map(c=>{
       const service=c.monthlyFee??zero,ads=c.monthlyAdBudget??zero;
       serviceTotal=serviceTotal.add(service);adBudgetTotal=adBudgetTotal.add(ads);
-      return {id:c.id,businessName:c.businessName,monthlyServiceCharge:service.toFixed(4),
+      return {id:c.id,businessName:c.businessName,monthlyServiceCharge:service.toFixed(4),profitSharePercent:c.profitSharePercent?.toFixed(4)??null,
         monthlyAdBudget:ads.toFixed(4),monthlyCombined:service.add(ads).toFixed(4),
         contractStartOn:(c.currentAgreementStartOn??c.contractStartOn)?.toISOString().slice(0,10)??null,
         contractEndOn:c.contractEndOn?.toISOString().slice(0,10)??null};
