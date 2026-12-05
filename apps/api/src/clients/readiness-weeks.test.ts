@@ -83,3 +83,18 @@ describe("renewal-aligned service periods",()=>{
   expect(clientReadinessPlan(renewed,[row],undefined,"2026-12-08").weeks.every(w=>w.from>="2026-12-07")).toBe(true);
  });
 });
+
+describe("actual service gaps",()=>{
+ it("omits December 1–4 and selects the real renewal",()=>{
+  const c={contractStartOn:date("2026-11-01"),contractEndOn:date("2027-01-05"),currentAgreementStartOn:date("2026-12-05"),agreementHistory:[{start:"2026-11-01",end:"2026-11-30"}]};
+  const plan=clientReadinessPlan(c,[],undefined,"2026-12-05");
+  expect(plan.cycleOptions).toEqual([{from:"2026-11-01",to:"2026-11-30"},{from:"2026-12-05",to:"2027-01-05"}]);
+  expect(plan.from).toBe("2026-12-05");
+  expect(clientReadinessPlan(c,[],"2026-12-01","2026-12-05").weeks).toEqual([]);
+  expect(clientReadinessPlan(c,[],"2026-12-01","2026-12-05").from).toBeNull();
+ });
+ it("does not invent historical service periods when renewal history is missing",()=>{
+  const c={contractStartOn:date("2026-11-01"),contractEndOn:date("2027-01-05"),currentAgreementStartOn:date("2026-12-05")};
+  expect(clientReadinessPlan(c,[],undefined,"2026-12-05").cycleOptions).toEqual([{from:"2026-12-05",to:"2027-01-05"}]);
+ });
+});

@@ -224,12 +224,12 @@ export const clientEndAgreementSchema=z.strictObject({
 });
 export type ClientEndAgreementInput=z.infer<typeof clientEndAgreementSchema>;
 export const clientRenewSchema=z.strictObject({
- version:z.number().int().min(1),startOn:z.iso.date(),endOn:z.iso.date(),
+ version:z.number().int().min(1),startOn:z.iso.date(),endOn:z.iso.date(),previousServiceEndOn:z.iso.date().optional(),
  monthlyFee:z.string().regex(/^(?:0|[1-9][0-9]{0,14})(?:[.][0-9]{1,4})?$/).optional(),
  profitSharePercent:clientProfitShare.nullable().optional(),
  monthlyAdBudget:z.string().regex(/^(?:0|[1-9][0-9]{0,14})(?:[.][0-9]{1,4})?$/),
  reason:z.string().trim().min(4).max(500)
-}).refine(x=>x.startOn<=x.endOn,"End date precedes start date").refine(x=>(x.monthlyFee!==undefined)!=(x.profitSharePercent!=null),"Choose either a fixed service charge or profit share");
+}).refine(x=>x.startOn<=x.endOn,"End date precedes start date").refine(x=>!x.previousServiceEndOn||x.previousServiceEndOn<x.startOn,"Previous service end must precede the renewal start").refine(x=>(x.monthlyFee!==undefined)!=(x.profitSharePercent!=null),"Choose either a fixed service charge or profit share");
 export type ClientRenewInput=z.infer<typeof clientRenewSchema>;
 export const clientListQuerySchema=z.strictObject({
  q:z.string().trim().max(100).optional(),status:clientStatusSchema.optional(),

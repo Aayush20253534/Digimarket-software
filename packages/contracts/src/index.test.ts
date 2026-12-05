@@ -147,3 +147,9 @@ describe("client profit share",()=>{
   expect(clientUpdateSchema.safeParse({version:1,monthlyFee:"",profitSharePercent:"100"}).success).toBe(true);
  });
 });
+
+it("rejects an overlapping previous service end on renewal",()=>{
+ const base={version:1,startOn:"2026-12-05",endOn:"2027-01-05",monthlyFee:"1000",monthlyAdBudget:"500",reason:"New terms"};
+ expect(clientRenewSchema.safeParse({...base,previousServiceEndOn:"2026-11-30"}).success).toBe(true);
+ expect(clientRenewSchema.safeParse({...base,previousServiceEndOn:"2026-12-05"}).success).toBe(false);
+});

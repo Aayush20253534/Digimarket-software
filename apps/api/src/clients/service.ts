@@ -11,7 +11,8 @@ import {ClientPostReadinessService} from "./post-readiness-service";
 import {bulkClientReadiness} from "./bulk-readiness";
 import {FinanceLedgerService} from "../finance/ledger-service";
 import {FinanceService} from "../finance/service";
-import {agreementAdCycles,type AdAgreement} from "./ad-budget-cycles";
+import {agreementAdCycles} from "./ad-budget-cycles";
+import {agreementHistoryActions,agreementHistoryTerms} from "./readiness-history";
 
 const deny=(a:Principal,permission:string)=>{if(!a.permissions.has(permission))throw forbidden();};
 const missing=()=>new AuthError(404,"NOT_FOUND","Client not found");
@@ -117,17 +118,10 @@ export class ClientsService {
    const client=await this.existing(a,id),today=this.today();
    const day=(value:Date|null|undefined)=>value?.toISOString().slice(0,10)??null;
    const [history,movements]=await Promise.all([
-     this.db.auditLog.findMany({where:{organizationId:a.organizationId,entityType:"Client",entityId:id,action:{in:["clients.agreement_renewed","clients.reactivated"]}},orderBy:[{createdAt:"asc"},{id:"asc"}],select:{beforeRedacted:true}}),
+     this.db.auditLog.findMany({where:{organizationId:a.organizationId,entityType:"Client",entityId:id,action:{in:agreementHistoryActions}},orderBy:[{createdAt:"asc"},{id:"asc"}],select:{action:true,beforeRedacted:true,afterRedacted:true}}),
      new FinanceService(this.db).clientAdSpendByDay(a,id,today)
    ]);
-   const agreements:AdAgreement[]=[];
-   for(const event of history){
-     const before=event.beforeRedacted;
-     if(!before||typeof before!=="object"||Array.isArray(before))continue;
-     const start=typeof before.startOn==="string"?before.startOn:null;
-     const end=typeof before.endedOn==="string"?before.endedOn:typeof before.endOn==="string"?before.endOn:null;
-     if(start)agreements.push({start,end,budget:typeof before.monthlyAdBudget==="string"?before.monthlyAdBudget:null});
-   }
+   const agreements=agreementHistoryTerms(history);
    const start=day(client.currentAgreementStartOn??client.contractStartOn);
    if(start)agreements.push({start,end:day(client.agreementEndedOn??client.contractEndOn),budget:client.monthlyAdBudget?.toFixed(4)??null});
    const cycles=agreementAdCycles(agreements,today);
@@ -163,11 +157,14 @@ export class ClientsService {
      if(priorStart&&input.startOn<priorStart)throw invalid("Renewal cannot precede the current agreement");
      if(expired&&priorEnd&&input.startOn<=priorEnd)throw invalid("Reactivation must begin after the previous agreement ended");
      if(!expired&&old.contractEndOn&&input.endOn<=old.contractEndOn.toISOString().slice(0,10))throw invalid("Renewal must extend the agreement end date");
+     const previousServiceEnd=input.previousServiceEndOn??(priorEnd&&priorEnd<input.startOn?priorEnd:null);
+     if(priorStart&&priorStart<input.startOn&&!previousServiceEnd)throw invalid("Confirm the previous agreement's actual last service day");
+     if(input.previousServiceEndOn&&(!priorStart||input.previousServiceEndOn<priorStart||input.previousServiceEndOn>=input.startOn||(priorEnd&&input.previousServiceEndOn>priorEnd)))throw invalid("Previous service end must be within the previous agreement and before the renewal");
      const data={status:"ACTIVE" as const,currentAgreementStartOn:new Date(input.startOn+"T00:00:00Z"),contractEndOn:new Date(input.endOn+"T00:00:00Z"),agreementEndedOn:null,agreementEndReason:null,monthlyFee:input.profitSharePercent!=null?null:input.monthlyFee??null,profitSharePercent:input.profitSharePercent??null,monthlyAdBudget:input.monthlyAdBudget,version:{increment:1}};
      const result=await tx.client.updateMany({where:{id,organizationId:a.organizationId,version:input.version},data});
      if(result.count!==1)throw conflict();
      await tx.auditLog.create({data:{organizationId:a.organizationId,actorId:a.userId,action:expired?"clients.reactivated":"clients.agreement_renewed",entityType:"Client",entityId:id,
-       beforeRedacted:{startOn:priorStart??null,endOn:old.contractEndOn?.toISOString().slice(0,10)??null,endedOn:old.agreementEndedOn?.toISOString().slice(0,10)??null,endReason:old.agreementEndReason,monthlyFee:old.monthlyFee?.toFixed(4)??null,profitSharePercent:old.profitSharePercent?.toFixed(4)??null,monthlyAdBudget:old.monthlyAdBudget?.toFixed(4)??null,status:old.status},
+       beforeRedacted:{startOn:priorStart??null,endOn:old.contractEndOn?.toISOString().slice(0,10)??null,serviceEndOn:previousServiceEnd,endedOn:old.agreementEndedOn?.toISOString().slice(0,10)??null,endReason:old.agreementEndReason,monthlyFee:old.monthlyFee?.toFixed(4)??null,profitSharePercent:old.profitSharePercent?.toFixed(4)??null,monthlyAdBudget:old.monthlyAdBudget?.toFixed(4)??null,status:old.status},
        afterRedacted:{startOn:input.startOn,endOn:input.endOn,monthlyFee:input.profitSharePercent!=null?null:input.monthlyFee??null,profitSharePercent:input.profitSharePercent??null,monthlyAdBudget:input.monthlyAdBudget,reason:input.reason,version:input.version+1}}});
      return {id,version:input.version+1,status:"ACTIVE"};
    });

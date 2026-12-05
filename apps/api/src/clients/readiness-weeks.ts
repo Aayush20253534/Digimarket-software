@@ -69,7 +69,8 @@ export function readinessPeriods(c:ClientSchedule,today:string){
  const original=dateValue(c.contractStartOn),current=dateValue(c.currentAgreementStartOn)??original;
  if(!current)return [];
  const history=c.agreementHistory??[];
- const prior=history.length?history:original&&original<current?[{start:original,end:previousDay(current)}]:[];
+ // Do not invent service periods when historical term dates are missing.
+ const prior=history;
  return servicePeriods([...prior,{start:current,end:dateValue(c.agreementEndedOn??c.contractEndOn)}],today)
   .map(({from,to,displayTo,agreementStart})=>({from,to,displayTo,agreementStart}));
 }
