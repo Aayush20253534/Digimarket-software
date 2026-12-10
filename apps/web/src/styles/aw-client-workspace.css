@@ -187,3 +187,9 @@
 .aw-theme .aw-client-workspace .aw-client-metrics.aw-client-ad-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
 .aw-theme .aw-client-workspace .aw-client-ad-budget [data-overspent="true"],.aw-theme .aw-client-workspace .aw-client-ad-budget [data-overspent="true"]>strong,.aw-theme .aw-client-workspace .aw-client-ad-budget [data-overspent="true"]>small{color:var(--ui-danger,#f87171)}
 @media(max-width:560px){.aw-theme .aw-client-workspace .aw-client-metrics.aw-client-ad-metrics{grid-template-columns:1fr}.aw-theme .aw-client-workspace .aw-client-ad-cycle{align-items:flex-start;text-align:left}}
+
+.aw-client-work-cycles .aw-client-service { cursor: pointer; min-width: 0; overflow-wrap: anywhere; }
+.aw-client-work-cycles .aw-client-service:hover,
+.aw-client-work-cycles .aw-client-service[aria-pressed="true"] { border-color: var(--ui-primary); }
+.aw-client-work-cycles .aw-client-service[aria-pressed="true"] { box-shadow: inset 0 -2px 0 var(--ui-primary); }
+.aw-client-work-cycles table.aw-client-table { min-width: 0; }

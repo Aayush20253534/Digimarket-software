@@ -710,6 +710,7 @@ model Client {
   costAllocations CostAllocation[]
   metaAdSpend FinancialTransaction[] @relation("ClientMetaAdSpend")
   reviewCards ReviewCard[]
+  workCycles ClientWorkCycle[]
   videoWeeks ClientVideoWeek[]
   postWeeks ClientPostWeek[]
   influencerCycles ClientInfluencerCycle[]
@@ -1779,4 +1780,15 @@ model ClientInfluencerCycle {
   updatedBy User @relation("ClientInfluencerCycleUpdater",fields:[updatedById],references:[id],onDelete:Restrict)
   @@unique([clientId,cycleStart])
   @@index([organizationId,cycleStart])
+}
+
+model ClientWorkCycle {
+  id String @id @default(uuid()) @db.Uuid
+  clientId String @db.Uuid
+  name String @db.VarChar(100)
+  startOn DateTime @db.Date
+  endOn DateTime @db.Date
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  client Client @relation(fields:[clientId],references:[id],onDelete:Restrict)
+  @@unique([clientId,startOn])
 }

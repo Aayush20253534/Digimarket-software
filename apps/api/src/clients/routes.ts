@@ -9,6 +9,7 @@ import { ClientsService } from "./service";
 import { ClientVideoReadinessService } from "./video-readiness-service";
 import { ClientPostReadinessService } from "./post-readiness-service";
 import { ClientInfluencerShootService } from "./influencer-shoot-service";
+import { ClientWorkCycleService } from "./work-cycle-service";
 const id=z.uuid();
 function parse<T>(schema:z.ZodType<T>,value:unknown):T {
  const result=schema.safeParse(value);
@@ -17,6 +18,7 @@ function parse<T>(schema:z.ZodType<T>,value:unknown):T {
 }
 export function registerClientRoutes(app:Express,auth:AuthService) {
  const svc=new ClientsService(auth.database);
+ const cycles=new ClientWorkCycleService(auth.database);
  const videos=new ClientVideoReadinessService(auth.database);
  const posts=new ClientPostReadinessService(auth.database);
  const influencer=new ClientInfluencerShootService(auth.database);
@@ -38,13 +40,25 @@ export function registerClientRoutes(app:Express,auth:AuthService) {
    res.status(405).json({error:{code:"LEAD_APPROVAL_REQUIRED",
      message:"Approve a lead in Leads CRM to create a client"}});
  });
+ app.get(root+"/:id/cycles",authenticated,async(req,res)=>{
+   res.set("Cache-Control","no-store");
+   res.json({data:await cycles.list(actor(res),parse(id,req.params.id))});
+ });
+ app.post(root+"/:id/cycles",authenticated,async(req,res)=>{
+   const input=parse(z.strictObject({name:z.string().trim().min(1).max(100),from:z.iso.date(),to:z.iso.date()}),req.body);
+   res.status(201).json({data:await cycles.create(actor(res),parse(id,req.params.id),input)});
+ });
+ app.get(root+"/:id/cycles/:cycleId",authenticated,async(req,res)=>{
+   res.set("Cache-Control","no-store");
+   res.json({data:await cycles.details(actor(res),parse(id,req.params.id),parse(z.union([id,z.literal("unassigned")]),req.params.cycleId))});
+ });
  // Stored week keys remain unchanged; cycle views return the original save keys.
  const month=z.string().regex(/^[0-9]{4}-(0[1-9]|1[0-2])$/);
  const cycleKey=z.union([month,z.iso.date()]);
  const weekNumber=z.coerce.number().int().min(1).max(36);
  const videoWeekInput=z.strictObject({month,readyAdded:z.number().int().min(0).max(10000),
   delivered:z.number().int().min(0).max(10000),
-  note:z.string().trim().max(500).optional(),version:z.number().int().min(0),clientCycle:z.literal(true).optional()});
+  note:z.string().trim().max(500).optional(),version:z.number().int().min(0),clientCycle:z.literal(true).optional(),workCycleId:id.optional()});
  const postWeekInput=videoWeekInput.safeExtend({
   festivalReadyAdded:z.number().int().min(0).max(10000).optional(),
   festivalDelivered:z.number().int().min(0).max(10000).optional(),
@@ -54,13 +68,13 @@ export function registerClientRoutes(app:Express,auth:AuthService) {
   res.set("Cache-Control","no-store");
   const basis=parse(z.enum(["calendar","cycle","client"]).default("calendar"),req.query.basis);
   const clientId=parse(id,req.params.id);
-  if(basis==="client"){res.json({data:await videos.clientCycle(actor(res),clientId,parse(cycleKey.optional(),req.query.month))});return;}
+  if(basis==="client"){res.json({data:await videos.clientCycle(actor(res),clientId,parse(cycleKey.optional(),req.query.month),undefined,parse(id.optional(),req.query.workCycleId))});return;}
   res.json({data:await videos[basis==="cycle"?"cycle":"monthly"](actor(res),clientId,parse(month,req.query.month))});
  });
  app.put(root+"/:id/video-readiness/:week",authenticated,async(req,res)=>{
   const body=parse(videoWeekInput,req.body);
   const data=await videos.saveWeek(actor(res),parse(id,req.params.id),body.month,
-   parse(weekNumber,req.params.week),body,body.clientCycle===true);
+   parse(weekNumber,req.params.week),body,body.clientCycle===true||!!body.workCycleId,body.workCycleId);
    await workspaceReadCache().invalidateOrganization(actor(res).organizationId);
    res.json({data});
  });
@@ -69,13 +83,13 @@ export function registerClientRoutes(app:Express,auth:AuthService) {
   res.set("Cache-Control","no-store");
   const basis=parse(z.enum(["calendar","cycle","client"]).default("calendar"),req.query.basis);
   const clientId=parse(id,req.params.id);
-  if(basis==="client"){res.json({data:await posts.clientCycle(actor(res),clientId,parse(cycleKey.optional(),req.query.month))});return;}
+  if(basis==="client"){res.json({data:await posts.clientCycle(actor(res),clientId,parse(cycleKey.optional(),req.query.month),undefined,parse(id.optional(),req.query.workCycleId))});return;}
   res.json({data:await posts[basis==="cycle"?"cycle":"monthly"](actor(res),clientId,parse(month,req.query.month))});
  });
  app.put(root+"/:id/post-readiness/:week",authenticated,async(req,res)=>{
   const body=parse(postWeekInput,req.body);
   const data=await posts.saveWeek(actor(res),parse(id,req.params.id),body.month,
-   parse(weekNumber,req.params.week),body,body.clientCycle===true);
+   parse(weekNumber,req.params.week),body,body.clientCycle===true||!!body.workCycleId,body.workCycleId);
    await workspaceReadCache().invalidateOrganization(actor(res).organizationId);
    res.json({data});
  });

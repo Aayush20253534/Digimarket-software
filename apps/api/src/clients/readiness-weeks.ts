@@ -139,3 +139,31 @@ export function clientReadinessPlan(c:ClientSchedule,entries:StoredWeek[],reques
  }
  return {...selection,from:cycle.from,to:cycle.to,agreementAligned:true,legacyThrough:legacyEnd,weeks:[...weeks.values()].sort((a,b)=>a.from.localeCompare(b.from)||a.storageWeek-b.storageWeek)};
 }
+
+export type CustomReadinessPeriod={from:string;to:string};
+
+export function customReadinessPlan(c:ClientSchedule,entries:StoredWeek[],period:CustomReadinessPeriod,today:string){
+ const stored=[...new Map(entries.map(row=>{const w=datedStoredWeek(row,c);return [keyOf(w),w] as const;})).values()]
+   .sort((a,b)=>a.from.localeCompare(b.from));
+ const weeks=stored.filter(w=>w.from>=period.from&&w.from<=period.to);
+ const insert=(from:string,to:string)=>{
+   if(from<=to)weeks.push({from,to,storageMonth:from.slice(0,7),storageWeek:5+Number(from.slice(8,10)),legacy:false});
+ };
+ let idx=0;
+ for(let start=date(period.from);start<=date(period.to);start+=7*DAY){
+   let from=iso(start);
+   const to=min(iso(start+6*DAY),period.to);
+   while(idx<stored.length&&stored[idx]!.to<from)idx++;
+   for(let j=idx;j<stored.length&&stored[j]!.from<=to;j++){
+     const w=stored[j]!;
+     if(w.to<from)continue;
+     if(w.from>from)insert(from,previousDay(w.from));
+     from=max(from,nextDay(w.to));
+   }
+   insert(from,to);
+ }
+ return {month:period.from.slice(0,7),cycleStart:period.from,cycleOptions:[period],
+   cycleStatus:(period.from>today?"upcoming":period.to<today?"previous":"current"),
+   from:period.from,to:period.to,agreementAligned:true,legacyThrough:null,
+   weeks:weeks.sort((a,b)=>a.from.localeCompare(b.from)||a.storageWeek-b.storageWeek)};
+}

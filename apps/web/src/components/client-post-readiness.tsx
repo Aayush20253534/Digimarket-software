@@ -31,8 +31,8 @@ const formatDate=(value:string)=>new Date(value+"T00:00:00Z").toLocaleDateString
  {day:"numeric",month:"short",year:"numeric",timeZone:"UTC"});
 const range=(week:PostWeek)=>formatDate(week.from)+" – "+formatDate(week.to);
 
-export function ClientPostReadiness({clientId,month:externalMonth,onMonthChange}:{
- clientId:string;month?:string;onMonthChange?:(month:string)=>void
+export function ClientPostReadiness({clientId,month:externalMonth,onMonthChange,workCycleId}:{
+ clientId:string;month?:string;workCycleId?:string;onMonthChange?:(month:string)=>void
 }){
  const {session,request}=useAuth();
  const canEdit=!!session?.identity.permissions.includes("clients.edit");
@@ -48,12 +48,12 @@ export function ClientPostReadiness({clientId,month:externalMonth,onMonthChange}
  const load=useCallback(async()=>{
   setLoading(true);setError("");
   try{
-   const result=await request<Monthly>("/clients/"+clientId+"/post-readiness?basis=client"+(requestedMonth?"&month="+encodeURIComponent(requestedMonth):""));
+   const result=await request<Monthly>("/clients/"+clientId+"/post-readiness?basis=client"+(requestedMonth?"&month="+encodeURIComponent(requestedMonth):"")+(workCycleId?"&workCycleId="+encodeURIComponent(workCycleId):""));
    if(!Object.prototype.hasOwnProperty.call(result,"from"))throw Error("Client-cycle API update required. Refresh once the backend deploys.");
    setData(result);setDrafts(draftsFrom(result));
   }catch(e){setError(e instanceof Error?e.message:"Could not load post stock");setData(null);}
   finally{setLoading(false);}
- },[clientId,requestedMonth,request]);
+ },[clientId,requestedMonth,request,workCycleId]);
  useEffect(()=>{if(session)void load();},[session,load]);
  const anyStock=useMemo(()=>data?.weeks.some(w=>isFestival
   ?w.festivalReadyAdded>0||w.festivalDelivered>0
@@ -87,7 +87,7 @@ export function ClientPostReadiness({clientId,month:externalMonth,onMonthChange}
   setSaving(w.week);setError("");setSuccess("");
   try{
    await request("/clients/"+clientId+"/post-readiness/"+(w.storageWeek??w.week),{method:"PUT",body:{
-    month:w.storageMonth??month.slice(0,7),clientCycle:true,readyAdded:Number(v.readyAdded),delivered:Number(v.delivered),
+    month:w.storageMonth??month.slice(0,7),clientCycle:true,...(workCycleId?{workCycleId}:{}),readyAdded:Number(v.readyAdded),delivered:Number(v.delivered),
     note:v.note.trim(),version:w.version,
     festivalReadyAdded:Number(v.festivalReadyAdded),
     festivalDelivered:Number(v.festivalDelivered),festivalNote:v.festivalNote.trim()
@@ -103,10 +103,10 @@ export function ClientPostReadiness({clientId,month:externalMonth,onMonthChange}
    <div><h2 className="flex items-center gap-2"><Newspaper size={21}/>Post Readiness</h2>
     <p>Track regular posts and festival creatives in separate weekly inventories, each carrying unused stock into the next cycle.</p></div>
    <div className="flex items-end gap-2 flex-wrap">
-    <label className="text-sm space-y-1"><span className="block">Client service cycle</span>
+    {!workCycleId&&<label className="text-sm space-y-1"><span className="block">Client service cycle</span>
      {data?.cycleOptions?.length?<select className="field" value={data.cycleStart??""} onChange={e=>changeMonth(e.target.value)}>
       {data.cycleOptions.map(c=><option key={c.from} value={c.from}>{formatDate(c.from)} – {formatDate(c.to)}</option>)}
-     </select>:<input type="month" className="field" value={month.slice(0,7)} min={data?.contractStartOn?.slice(0,7)??"2026-10"} max="2099-12" onChange={e=>changeMonth(e.target.value)}/>} </label>
+     </select>:<input type="month" className="field" value={month.slice(0,7)} min={data?.contractStartOn?.slice(0,7)??"2026-10"} max="2099-12" onChange={e=>changeMonth(e.target.value)}/>} </label>}
     <button className="aw-client-btn" type="button" disabled={loading||saving!==null} onClick={()=>void load()}>
      <RefreshCw size={15}/>Refresh
     </button>
@@ -119,12 +119,12 @@ export function ClientPostReadiness({clientId,month:externalMonth,onMonthChange}
     onClick={()=>{setCategory("festival");setSuccess("");}}><CalendarDays size={16}/>Festival posts</button>
    <span className="aw-client-muted text-sm">Counts are independent; switching tabs keeps unsaved entries until refresh.</span>
   </div>
-  <div className="aw-client-cycle-summary"><strong>{data?.from&&data.to?formatDate(data.from)+" – "+formatDate(data.to):"Client service cycle"}</strong><span>{data?.cycleStatus?data.cycleStatus[0]!.toUpperCase()+data.cycleStatus.slice(1)+" cycle · ":""}Renewal-aligned · Independent of agency finance cycles</span>{data?.legacyThrough&&<small>Historical weeks retain their saved dates; any crossing week is shown in its start cycle.</small>}</div>
+  <div className="aw-client-cycle-summary"><strong>{data?.from&&data.to?formatDate(data.from)+" – "+formatDate(data.to):"Client service cycle"}</strong><span>{data?.cycleStatus?data.cycleStatus[0]!.toUpperCase()+data.cycleStatus.slice(1)+" cycle · ":""}{workCycleId?"Custom dates":"Renewal-aligned · Independent of agency finance cycles"}</span>{data?.legacyThrough&&<small>Historical weeks retain their saved dates; any crossing week is shown in its start cycle.</small>}</div>
   {error&&<p className="aw-client-alert" role="alert">{error}</p>}
   {success&&<p className="aw-client-success" role="status">{success}</p>}
   {loading?<Spinner label="Loading weekly post status…"/>:data&&<>
    <p className="aw-client-muted text-sm">
-    {data.agreementAligned
+    {workCycleId?"Weeks follow this cycle’s start date. Saved weeks keep their original dates and count in the cycle in which they start.":data.agreementAligned
      ?"Agreement period: "+formatDate(data.contractStartOn!)+" to "+(data.contractEndOn?formatDate(data.contractEndOn):"open-ended")+". Monthly weeks restart on the current agreement or renewal anniversary."
      :"Contract start date is missing from this client profile. Set the agreement start date to enable client-cycle editing. Existing stock is retained."}
    </p>

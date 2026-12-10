@@ -169,6 +169,8 @@ const projectDeliverablePattern = /^projects\/[0-9a-fA-F-]{36}\/deliverables\/[0
 const projectDeliverableSubmitPattern = /^projects\/[0-9a-fA-F-]{36}\/deliverables\/[0-9a-fA-F-]{36}\/submit$/;
 const clientDetailPattern = /^clients\/[0-9a-fA-F-]{36}$/;
 const clientAdBudgetPattern = /^clients\/[0-9a-fA-F-]{36}\/ad-budget-spent$/;
+const clientWorkCyclesPattern = /^clients\/[0-9a-fA-F-]{36}\/cycles$/;
+const clientWorkCycleDetailPattern = /^clients\/[0-9a-fA-F-]{36}\/cycles\/(?:[0-9a-fA-F-]{36}|unassigned)$/;
 const clientOverviewPattern = /^clients\/[0-9a-fA-F-]{36}\/overview$/;
 const clientManagementPattern = /^clients\/[0-9a-fA-F-]{36}\/(renew|services)$/;
 const clientEndAgreementPattern = /^clients\/[0-9a-fA-F-]{36}\/end-agreement$/;
@@ -248,6 +250,8 @@ function permitted(path: string, method: string): boolean {
   if (clientInfluencerCyclePattern.test(path)) return method === "PUT";
   if (clientPostReadinessPattern.test(path)) return method === "GET";
   if (clientPostWeekPattern.test(path)) return method === "PUT";
+  if (clientWorkCyclesPattern.test(path)) return method === "GET" || method === "POST";
+  if (clientWorkCycleDetailPattern.test(path)) return method === "GET";
   if (clientOverviewPattern.test(path)) return method === "GET";
   if (clientAdBudgetPattern.test(path)) return method === "GET";
   if (clientManagementPattern.test(path)) return method === "POST";
@@ -444,6 +448,7 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
   if (clientVideoReadinessPattern.test(path) || clientPostReadinessPattern.test(path)) {
     const month = request.nextUrl.searchParams.get("month");
     if (month !== null) url.searchParams.set("month", month);
+    const cycle=request.nextUrl.searchParams.get("workCycleId");if(cycle!==null)url.searchParams.set("workCycleId",cycle);
     const basis=request.nextUrl.searchParams.get("basis");if(basis!==null)url.searchParams.set("basis",basis);
   }
   if (path === "clients") {

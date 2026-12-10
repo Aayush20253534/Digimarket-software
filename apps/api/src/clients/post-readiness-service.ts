@@ -2,7 +2,8 @@ import {businessCycle,agencyToday} from "@digimarket/contracts";
 import {Prisma,type PrismaClient} from "@digimarket/db";
 import type {Principal} from "../auth/service";
 import {AuthError,forbidden} from "../auth/errors";
-import {monthWeeks,clientReadinessPlan,datedStoredWeek,compareStoredWeeks,shiftMonth,readinessPeriods,type StoredWeek,type ClientSchedule} from "./readiness-weeks";
+import {monthWeeks,clientReadinessPlan,customReadinessPlan,datedStoredWeek,compareStoredWeeks,shiftMonth,readinessPeriods,type StoredWeek,type ClientSchedule} from "./readiness-weeks";
+import {findWorkCycle, workCyclePeriod} from "./work-cycle-service";
 import {withReadinessHistory} from "./readiness-history";
 export {monthWeeks} from "./readiness-weeks";
 
@@ -111,19 +112,20 @@ export class ClientPostReadinessService{
    festivalRemainingStock:weeks.at(-1)?.festivalRemainingStock??prior?.festivalRemainingStock??first.festivalOpeningStock,
   };
  }
- async clientCycle(actor:Principal,clientId:string,month?:string,today=agencyToday()){
+ async clientCycle(actor:Principal,clientId:string,month?:string,today=agencyToday(),workCycleId?:string){
   const client=await this.allowed(actor,clientId);
   const where={organizationId:actor.organizationId,clientId,month:{lte:"9999-12"}};
   const [entries,other]=await Promise.all([
    this.db.clientPostWeek.findMany({where,select:postCycleSelect}),
    this.db.clientVideoWeek.findMany({where,select:{month:true,week:true,periodFrom:true,periodTo:true}})
   ]);
-  return this.calculateClientCycle(await withReadinessHistory(this.db,actor.organizationId,clientId,client),entries,other,month,today);
+  const period=workCycleId?workCyclePeriod(await findWorkCycle(this.db,actor,clientId,workCycleId)):undefined;
+  return this.calculateClientCycle(await withReadinessHistory(this.db,actor.organizationId,clientId,client),entries,other,month,today,period);
  }
  /** Pure calculation shared by single-client and batched reads; no storage writes. */
- calculateClientCycle(client:Awaited<ReturnType<ClientPostReadinessService["allowed"]>> & ClientSchedule,entries:PostCycleRow[],other:StoredWeek[],month:string|undefined,today:string){
+ calculateClientCycle(client:Awaited<ReturnType<ClientPostReadinessService["allowed"]>> & ClientSchedule,entries:PostCycleRow[],other:StoredWeek[],month:string|undefined,today:string,period?:{from:string;to:string}){
   const clientId=client.id;
-  const plan=clientReadinessPlan(client,[...entries,...other],month,today);
+  const plan=period?customReadinessPlan(client,[...entries,...other],period,today):clientReadinessPlan(client,[...entries,...other],month,today);
   const before=entries.filter(row=>!plan.from||datedStoredWeek(row,client).from<plan.from);
   const openingStock=before.reduce((n,r)=>n+r.readyAdded-r.delivered,0);
   let remaining=openingStock;
@@ -143,7 +145,7 @@ export class ClientPostReadinessService{
    festivalOpeningStock,festivalReadyThisMonth:weeks.reduce((n,w)=>n+w.festivalReadyAdded,0),festivalDeliveredThisMonth:weeks.reduce((n,w)=>n+w.festivalDelivered,0),festivalRemainingStock:festivalRemaining,festivalTotalStock:entries.reduce((n,r)=>n+r.festivalReadyAdded-r.festivalDelivered,0),
   };
  }
- async saveWeek(actor:Principal,clientId:string,month:string,week:number,input:PostWeekInput,clientMode=false){
+ async saveWeek(actor:Principal,clientId:string,month:string,week:number,input:PostWeekInput,clientMode=false,workCycleId?:string){
   await this.allowed(actor,clientId,true);
   try{
    return await this.db.$transaction(async tx=>{
@@ -160,7 +162,10 @@ export class ClientPostReadinessService{
     const all=[...rows,...sibling];
     const existing=all.find(r=>r.month===month&&r.week===week);
     let slot=existing?datedStoredWeek(existing,client):null;
-    if(!slot&&clientMode){
+    if(workCycleId){
+      const period=workCyclePeriod(await findWorkCycle(tx,actor,clientId,workCycleId));
+      slot=customReadinessPlan(client,all,period,agencyToday()).weeks.find(w=>w.storageMonth===month&&w.storageWeek===week)??null;
+    }else if(!slot&&clientMode){
       // Storage keys are actual start month/day, not the display week number.
       for(const candidate of readinessPeriods(client,shiftMonth(month,1)+"-01").filter(p=>p.from.slice(0,7)<=month&&p.to.slice(0,7)>=month).map(p=>p.from)){
         const plan=clientReadinessPlan(client,all,candidate,agencyToday());

@@ -4,6 +4,7 @@ import Link from "next/link";
 import {useParams} from "next/navigation";
 import {ArrowLeft,CalendarDays,CheckCircle2,RefreshCw,Users,FolderOpen,Video,Newspaper,LayoutDashboard,Wallet,History,PhoneCall,Mail,Globe,Instagram,Facebook,MapPin} from "lucide-react";
 import {useAuth} from "@/components/auth-provider";
+import {ClientWorkCycles} from "@/components/client-work-cycles";
 import {ClientVideoReadiness} from "@/components/client-video-readiness";
 import {ClientInfluencerShoot} from "@/components/client-influencer-shoot";
 import {ClientAdBudgetSpent} from "@/components/client-ad-budget-spent";
@@ -26,7 +27,7 @@ type Detail={id:string;businessName:string;businessType:string|null;phone:string
  sourceLead:{id?:string;businessName:string;googleMapsUrl?:string|null}|null;contacts:Contact[];websiteUrl?:string|null;instagramUrl?:string|null;facebookUrl?:string|null;onboarding?:Onboarding[];currentAgreementStartOn?:string|null;createdAt?:string};
 type Editing={businessName:string;businessType:string;phone:string;email:string;location:string;notes:string;
  contractStartOn:string;contractEndOn:string;monthlyFee:string;profitSharePercent:string;feeType:"fixed"|"profit";monthlyAdBudget:string;status:Status;websiteUrl:string;instagramUrl:string;facebookUrl:string};
-const tabs=[["overview","Overview",LayoutDashboard],["agreement","Agreement",CalendarDays],["video","Video readiness",Video],["influencer","Influencer Shoot",Users],["ad-budget","Ad Budget Spent",Wallet],["post","Post readiness",Newspaper],["finance","Finance",Wallet],["contacts","Contacts",Users],["files","Files & Assets",FolderOpen],["history","History",History]] as const;
+const tabs=[["overview","Overview",LayoutDashboard],["cycles","Cycles",CalendarDays],["agreement","Agreement",CalendarDays],["video","Video readiness",Video],["influencer","Influencer Shoot",Users],["ad-budget","Ad Budget Spent",Wallet],["post","Post readiness",Newspaper],["finance","Finance",Wallet],["contacts","Contacts",Users],["files","Files & Assets",FolderOpen],["history","History",History]] as const;
 function formFrom(c:Detail):Editing{return {
  businessName:c.businessName,businessType:c.businessType??"",phone:c.phone??"",email:c.email??"",location:c.location??"",notes:c.notes??"",
  contractStartOn:c.contractStartOn?.slice(0,10)??"",contractEndOn:c.contractEndOn?.slice(0,10)??"",
@@ -126,6 +127,7 @@ export default function ClientWorkspacePage(){
     </div>:
     <p className="aw-client-muted">You do not have access to the shared asset library.</p>}
   </section>}
+  {tab==="cycles"&&<ClientWorkCycles key={client.id} clientId={client.id}/>}
   {tab==="video"&&<ClientVideoReadiness clientId={client.id}/>}
   {tab==="influencer"&&<ClientInfluencerShoot key={client.id} clientId={client.id}/>}
    {tab==="ad-budget"&&canFinance&&<ClientAdBudgetSpent clientId={client.id} agreementEnd={(client.agreementEndedOn??client.contractEndOn)?.slice(0,10)??null}/>}
