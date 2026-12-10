@@ -3,7 +3,7 @@ import {Prisma,type PrismaClient} from "@digimarket/db";
 import type {Principal} from "../auth/service";
 import {AuthError,forbidden} from "../auth/errors";
 import {monthWeeks,clientReadinessPlan,customReadinessPlan,datedStoredWeek,compareStoredWeeks,shiftMonth,readinessPeriods,type StoredWeek,type ClientSchedule} from "./readiness-weeks";
-import {findWorkCycle, workCyclePeriod} from "./work-cycle-service";
+import {ClientWorkCycleService,findWorkCycle,selectClientWorkCycle,workCyclePeriod} from "./work-cycle-service";
 import {withReadinessHistory} from "./readiness-history";
 export {monthWeeks} from "./readiness-weeks";
 
@@ -93,6 +93,13 @@ export class ClientVideoReadinessService{
    deliveredThisMonth:weeks.reduce((sum,week)=>sum+week.delivered,0),
    remainingStock:weeks.at(-1)?.remainingStock??openingStock,
   };
+ }
+ async workCycle(actor:Principal,clientId:string,requested?:string,today=agencyToday()){
+  const cycles=await new ClientWorkCycleService(this.db).list(actor,clientId);
+  if(!cycles.length)return this.clientCycle(actor,clientId,requested,today);
+  const cycle=(requested?cycles.find(c=>c.from===requested||c.id===requested):undefined)??selectClientWorkCycle(cycles,today)!;
+  const data=await this.clientCycle(actor,clientId,undefined,today,cycle.id);
+  return {...data,workCycleId:cycle.id,cycleName:cycle.name,cycleOptions:cycles};
  }
  async clientCycle(actor:Principal,clientId:string,month?:string,today=agencyToday(),workCycleId?:string){
   const client=await this.allowed(actor,clientId);

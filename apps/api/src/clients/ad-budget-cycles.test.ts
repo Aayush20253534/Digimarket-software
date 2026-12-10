@@ -1,6 +1,15 @@
 import {describe,expect,it} from "vitest";
-import {agreementAdCycles} from "./ad-budget-cycles";
+import {agreementAdCycles,workCycleAdPeriods} from "./ad-budget-cycles";
 describe("client ad budget agreement cycles",()=>{
+ it("uses one real cycle across a monthly anniversary and keeps entry gaps",()=>{
+  expect(workCycleAdPeriods([
+   {id:"one",name:"Cycle 1",from:"2026-11-10",to:"2026-12-31"},
+   {id:"two",name:"Cycle 2",from:"2027-01-05",to:"2027-01-12"},
+  ],[{start:"2026-11-10",end:"2027-01-12",budget:"30000"}])).toMatchObject([
+   {id:"one",from:"2026-11-10",to:"2026-12-31",displayTo:"2026-12-31",budget:"30000"},
+   {id:"two",from:"2027-01-05",to:"2027-01-12",displayTo:"2027-01-12",budget:"30000"},
+  ]);
+ });
  it("anchors months to the client start and includes a zero-spend month",()=>{
   expect(agreementAdCycles([{start:"2026-10-23",end:null,budget:"3000"}],"2026-11-30")).toEqual([
    {from:"2026-10-23",to:"2026-11-22",displayTo:"2026-11-23",budget:"3000",agreementStart:"2026-10-23"},

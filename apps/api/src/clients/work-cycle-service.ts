@@ -22,7 +22,7 @@ const agreementSelection = {
   agreementEndedOn: true,
 } as const;
 
-function agreementCycle(client: {
+export function agreementCycle(client: {
   id: string;
   contractStartOn: Date | null;
   contractEndOn: Date | null;
@@ -48,6 +48,11 @@ export const workCyclePeriod = (cycle: { startOn: Date; endOn: Date }) => ({
   from: iso(cycle.startOn),
   to: iso(cycle.endOn),
 });
+
+export function selectClientWorkCycle<T extends {from:string;to:string}>(cycles:T[], today:string){
+  const sorted=[...cycles].sort((a,b)=>b.from.localeCompare(a.from));
+  return sorted.find(c=>c.from<=today&&today<=c.to)??sorted.find(c=>c.to<today)??sorted.at(-1);
+}
 
 export async function findWorkCycle(
   db: Prisma.TransactionClient,

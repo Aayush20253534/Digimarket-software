@@ -10,7 +10,7 @@ type VideoWeek={
  updatedAt:string|null;updatedBy:string|null;
 };
 type Monthly={
- clientId:string;clientName:string;month:string;openingStock:number;from?:string|null;to?:string|null;legacyThrough?:string|null;cycleStart?:string|null;cycleOptions?:{from:string;to:string}[];cycleStatus?:"upcoming"|"previous"|"current"|null;
+ clientId:string;clientName:string;month:string;openingStock:number;from?:string|null;to?:string|null;legacyThrough?:string|null;cycleStart?:string|null;workCycleId?:string;cycleName?:string;cycleOptions?:{from:string;to:string;name?:string}[];cycleStatus?:"upcoming"|"previous"|"current"|null;
  contractStartOn:string|null;contractEndOn:string|null;agreementAligned:boolean;
  readyThisMonth:number;deliveredThisMonth:number;remainingStock:number;weeks:VideoWeek[];
 };
@@ -39,7 +39,7 @@ export function ClientVideoReadiness({clientId,month:externalMonth,onMonthChange
  const load=useCallback(async()=>{
   setLoading(true);setError("");
   try{
-   const result=await request<Monthly>("/clients/"+clientId+"/video-readiness?basis=client"+(requestedMonth?"&month="+encodeURIComponent(requestedMonth):"")+(workCycleId?"&workCycleId="+encodeURIComponent(workCycleId):""));
+   const result=await request<Monthly>("/clients/"+clientId+"/video-readiness?basis="+(workCycleId?"client":"work")+(requestedMonth?"&month="+encodeURIComponent(requestedMonth):"")+(workCycleId?"&workCycleId="+encodeURIComponent(workCycleId):""));
    if(!Object.prototype.hasOwnProperty.call(result,"from"))throw Error("Client-cycle API update required. Refresh once the backend deploys.");
    setData(result);setDrafts(draftsFrom(result));
   }catch(e){setError(e instanceof Error?e.message:"Could not load video stock");setData(null);}
@@ -65,7 +65,7 @@ export function ClientVideoReadiness({clientId,month:externalMonth,onMonthChange
   setSaving(w.week);setError("");setSuccess("");
   try{
    await request("/clients/"+clientId+"/video-readiness/"+(w.storageWeek??w.week),{method:"PUT",body:{
-    month:w.storageMonth??month.slice(0,7),clientCycle:true,...(workCycleId?{workCycleId}:{}),readyAdded:Number(v.readyAdded),delivered:Number(v.delivered),
+    month:w.storageMonth??month.slice(0,7),clientCycle:true,...((workCycleId??data?.workCycleId)?{workCycleId:workCycleId??data?.workCycleId}:{}),readyAdded:Number(v.readyAdded),delivered:Number(v.delivered),
     note:v.note.trim(),version:w.version
    }});
    await load();
@@ -81,19 +81,19 @@ export function ClientVideoReadiness({clientId,month:externalMonth,onMonthChange
    <div className="flex items-end gap-2 flex-wrap">
     {!workCycleId&&<label className="text-sm space-y-1"><span className="block">Client service cycle</span>
      {data?.cycleOptions?.length?<select className="field" value={data.cycleStart??""} onChange={e=>changeMonth(e.target.value)}>
-      {data.cycleOptions.map(c=><option key={c.from} value={c.from}>{formatDate(c.from)} – {formatDate(c.to)}</option>)}
+      {data.cycleOptions.map(c=><option key={c.from} value={c.from}>{c.name?c.name+": ":""}{formatDate(c.from)} – {formatDate(c.to)}</option>)}
      </select>:<input type="month" className="field" value={month.slice(0,7)} min={data?.contractStartOn?.slice(0,7)??"2026-10"} max="2099-12" onChange={e=>changeMonth(e.target.value)}/>} </label>}
     <button className="aw-client-btn" type="button" disabled={loading||saving!==null} onClick={()=>void load()}>
      <RefreshCw size={15}/>Refresh
     </button>
    </div>
   </div>
-  <div className="aw-client-cycle-summary"><strong>{data?.from&&data.to?formatDate(data.from)+" – "+formatDate(data.to):"Client service cycle"}</strong><span>{data?.cycleStatus?data.cycleStatus[0]!.toUpperCase()+data.cycleStatus.slice(1)+" cycle · ":""}{workCycleId?"Custom dates":"Renewal-aligned · Independent of agency finance cycles"}</span>{data?.legacyThrough&&<small>Historical weeks retain their saved dates; any crossing week is shown in its start cycle.</small>}</div>
+  <div className="aw-client-cycle-summary"><strong>{data?.from&&data.to?formatDate(data.from)+" – "+formatDate(data.to):"Client service cycle"}</strong><span>{data?.cycleStatus?data.cycleStatus[0]!.toUpperCase()+data.cycleStatus.slice(1)+" cycle · ":""}{data?.cycleName??((workCycleId??data?.workCycleId)?"Cycle dates":"Agreement dates")}</span>{data?.legacyThrough&&<small>Historical weeks retain their saved dates; any crossing week is shown in its start cycle.</small>}</div>
   {error&&<p className="aw-client-alert" role="alert">{error}</p>}
   {success&&<p className="aw-client-success" role="status">{success}</p>}
   {loading?<Spinner label="Loading weekly video status…"/>:data&&<>
    <p className="aw-client-muted text-sm">
-    {workCycleId?"Weeks follow this cycle’s start date. Saved weeks keep their original dates and count in the cycle in which they start.":data.agreementAligned
+    {(workCycleId??data?.workCycleId)?"Weeks follow this cycle’s start date. Saved weeks keep their original dates and count in the cycle in which they start.":data.agreementAligned
      ?"Agreement period: "+formatDate(data.contractStartOn!)+" to "+(data.contractEndOn?formatDate(data.contractEndOn):"open-ended")+". Monthly weeks restart on the current agreement or renewal anniversary."
      :"Contract start date is missing from this client profile. Set the agreement start date to enable client-cycle editing. Existing stock is retained."}
    </p>

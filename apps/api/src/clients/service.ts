@@ -11,7 +11,8 @@ import {ClientPostReadinessService} from "./post-readiness-service";
 import {bulkClientReadiness} from "./bulk-readiness";
 import {FinanceLedgerService} from "../finance/ledger-service";
 import {FinanceService} from "../finance/service";
-import {agreementAdCycles} from "./ad-budget-cycles";
+import {agreementAdCycles,workCycleAdPeriods} from "./ad-budget-cycles";
+import {ClientWorkCycleService,selectClientWorkCycle} from "./work-cycle-service";
 import {agreementHistoryActions,agreementHistoryTerms} from "./readiness-history";
 
 const deny=(a:Principal,permission:string)=>{if(!a.permissions.has(permission))throw forbidden();};
@@ -81,7 +82,8 @@ export class ClientsService {
    return {items:withStock,nextCursor,total,today,cycle,managers,summary:{all,active:activeCount,paused,archived,past,expiring:ending,monthlyFees:fees?fees._sum.monthlyFee?.toFixed(4)??"0.0000":null}};
  }
  private async readiness(a:Principal,id:string,today:string){
-   const [v,p]=await Promise.all([new ClientVideoReadinessService(this.db).clientCycle(a,id,undefined,today),new ClientPostReadinessService(this.db).clientCycle(a,id,undefined,today)]);
+   const cycle=selectClientWorkCycle(await new ClientWorkCycleService(this.db).list(a,id),today);
+   const [v,p]=await Promise.all([new ClientVideoReadinessService(this.db).clientCycle(a,id,undefined,today,cycle?.id),new ClientPostReadinessService(this.db).clientCycle(a,id,undefined,today,cycle?.id)]);
    return {from:v.from,to:v.to,videos:v.totalStock,posts:p.totalStock,festival:p.festivalTotalStock,videosDelivered:v.deliveredThisMonth,postsDelivered:p.deliveredThisMonth,festivalDelivered:p.festivalDeliveredThisMonth};
  }
  async detail(a:Principal,id:string){
@@ -117,14 +119,14 @@ export class ClientsService {
    deny(a,"finance.read.all");
    const client=await this.existing(a,id),today=this.today();
    const day=(value:Date|null|undefined)=>value?.toISOString().slice(0,10)??null;
-   const [history,movements]=await Promise.all([
+   const [history,movements,workCycles]=await Promise.all([
      this.db.auditLog.findMany({where:{organizationId:a.organizationId,entityType:"Client",entityId:id,action:{in:agreementHistoryActions}},orderBy:[{createdAt:"asc"},{id:"asc"}],select:{action:true,beforeRedacted:true,afterRedacted:true}}),
-     new FinanceService(this.db).clientAdSpendByDay(a,id,today)
+     new FinanceService(this.db).clientAdSpendByDay(a,id,today),new ClientWorkCycleService(this.db).list(a,id)
    ]);
    const agreements=agreementHistoryTerms(history);
    const start=day(client.currentAgreementStartOn??client.contractStartOn);
    if(start)agreements.push({start,end:day(client.agreementEndedOn??client.contractEndOn),budget:client.monthlyAdBudget?.toFixed(4)??null});
-   const cycles=agreementAdCycles(agreements,today);
+   const cycles=workCycles.length?workCycleAdPeriods(workCycles,agreements):agreementAdCycles(agreements,today);
    const empty=()=>({posted:new Prisma.Decimal(0),pending:new Prisma.Decimal(0),entries:0});
    const totals=cycles.map(()=>empty()),outside=empty();
    for(const movement of movements){

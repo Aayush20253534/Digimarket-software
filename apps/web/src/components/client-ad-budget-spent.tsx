@@ -5,7 +5,7 @@ import {useAuth} from "@/components/auth-provider";
 import {Spinner} from "@/components/ui";
 
 type Totals={spent:string;pending:string;entries:number};
-type Cycle=Totals&{from:string;to:string;displayTo?:string;budget:string|null;remaining:string|null;agreementStart:string};
+type Cycle=Totals&{name?:string;from:string;to:string;displayTo?:string;budget:string|null;remaining:string|null;agreementStart:string};
 type Report={today:string;agreementStartOn:string|null;cycles:Cycle[];outsideAgreement:Totals};
 const money=(value:string|null)=>value===null?"Not set":new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",minimumFractionDigits:0,maximumFractionDigits:2}).format(Number(value));
 const date=(value:string)=>new Date(value+"T00:00:00Z").toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric",timeZone:"UTC"});
@@ -66,7 +66,7 @@ export function ClientAdBudgetSpent({clientId,agreementEnd=null,summaryOnly=fals
     <span>{status(selected)}</span>
     <div className="flex items-center gap-2">
      <button type="button" className="aw-client-btn" aria-label="Previous agreement cycle" disabled={selectedIndex<0||selectedIndex>=cycles.length-1} onClick={()=>setSelectedFrom(cycles[selectedIndex+1]!.from)}><ChevronLeft size={16}/></button>
-     <strong>{range(selected)}</strong>
+     <strong>{selected.name&&<small className="block">{selected.name}</small>}{range(selected)}</strong>
      <button type="button" className="aw-client-btn" aria-label="Next agreement cycle" disabled={selectedIndex<=0} onClick={()=>setSelectedFrom(cycles[selectedIndex-1]!.from)}><ChevronRight size={16}/></button>
     </div>
    </div>}
@@ -80,8 +80,8 @@ export function ClientAdBudgetSpent({clientId,agreementEnd=null,summaryOnly=fals
     <div className="aw-client-stat"><span>Amount Spent</span><strong>{money(selected.spent)}</strong></div>
     <div className="aw-client-stat" data-overspent={overspent(selected.remaining)?"true":undefined}><span>Amount Remaining</span><strong>{money(selected.remaining)}</strong>{overspent(selected.remaining)&&<small>Overspent by {money(String(-Number(selected.remaining)))}</small>}</div>
    </div>}
-   {!summaryOnly&&data.cycles.length>0&&<div className="overflow-x-auto"><table className="aw-client-table w-full" aria-label="Monthly ad spend by agreement cycle"><thead><tr><th>Agreement cycle</th><th>Meta ad budget</th><th>Spent</th><th>Remaining</th></tr></thead><tbody>{data.cycles.map(c=><tr key={c.from}><td title={"Through "+date(c.to)+" inclusive"}><button type="button" className="aw-client-btn" aria-pressed={selected?.from===c.from} onClick={()=>setSelectedFrom(c.from)}>{range(c)}</button><small className="block">{status(c)}</small></td><td>{money(c.budget)}</td><td>{money(c.spent)}</td><td data-overspent={overspent(c.remaining)?"true":undefined}>{money(c.remaining)}{overspent(c.remaining)&&<small className="block">Overspent</small>}</td></tr>)}</tbody></table></div>}
-   {!summaryOnly&&data.outsideAgreement.entries>0&&<p className="aw-client-muted">Recorded spend outside agreement cycles: {money(data.outsideAgreement.spent)} (not assigned to a monthly budget).</p>}
+   {!summaryOnly&&data.cycles.length>0&&<div className="overflow-x-auto"><table className="aw-client-table w-full" aria-label="Ad spend by client cycle"><thead><tr><th>Agreement cycle</th><th>Meta ad budget</th><th>Spent</th><th>Remaining</th></tr></thead><tbody>{data.cycles.map(c=><tr key={c.from}><td title={"Through "+date(c.to)+" inclusive"}><button type="button" className="aw-client-btn" aria-pressed={selected?.from===c.from} onClick={()=>setSelectedFrom(c.from)}>{c.name?c.name+": ":""}{range(c)}</button><small className="block">{status(c)}</small></td><td>{money(c.budget)}</td><td>{money(c.spent)}</td><td data-overspent={overspent(c.remaining)?"true":undefined}>{money(c.remaining)}{overspent(c.remaining)&&<small className="block">Overspent</small>}</td></tr>)}</tbody></table></div>}
+   {!summaryOnly&&data.outsideAgreement.entries>0&&<p className="aw-client-muted">Recorded spend outside agreement cycles: {money(data.outsideAgreement.spent)} (not assigned to a cycle budget).</p>}
   </>}
  </section>;
 }

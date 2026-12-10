@@ -5,6 +5,7 @@ test("creates a flexible cycle and opens scoped readiness and finance", async ({
   const cycleId = "22345678-1234-4234-8234-123456789abc";
   const root = "/clients/" + clientId;
   const requests: string[] = [];
+  const readinessModes: string[] = [];
   let created = false;
   const cycle = { id: cycleId, name: "Winter content", from: "2026-10-01", to: "2026-12-12" };
   const week = {
@@ -110,13 +111,35 @@ test("creates a flexible cycle and opens scoped readiness and finance", async ({
         finance: null,
         unassigned: [],
       };
-    else if (path === root + "/video-readiness" || path === root + "/post-readiness") {
+    else if (path === root + "/ad-budget-spent") {
+      data = {
+        today: "2026-11-20",
+        agreementStartOn: cycle.from,
+        cycles: [
+          {
+            ...cycle,
+            displayTo: cycle.to,
+            agreementStart: cycle.from,
+            spent: "9106",
+            pending: "0",
+            entries: 1,
+            budget: "30000",
+            remaining: "20894",
+          },
+        ],
+        outsideAgreement: { spent: "0", pending: "0", entries: 0 },
+      };
+    } else if (path === root + "/video-readiness" || path === root + "/post-readiness") {
       requests.push(url.searchParams.get("workCycleId") ?? "missing");
+      readinessModes.push(url.searchParams.get("basis") ?? "missing");
       data = {
         ...cycle,
         month: "2026-10",
         cycleStart: cycle.from,
         cycleStatus: "current",
+        cycleOptions: [cycle],
+        cycleName: cycle.name,
+        workCycleId: cycle.id,
         openingStock: 0,
         readyThisMonth: 0,
         deliveredThisMonth: 0,
@@ -152,4 +175,13 @@ test("creates a flexible cycle and opens scoped readiness and finance", async ({
   await expect(agreement.getByLabel("Agreement start", { exact: true })).toHaveValue(cycle.from);
   await expect(agreement.getByLabel("Agreement end", { exact: true })).toHaveValue(cycle.to);
   await expect(agreement.getByLabel("Agreement start", { exact: true })).toBeDisabled();
+  await page.getByRole("tab", { name: "Video readiness", exact: true }).click();
+  await expect(page.getByLabel("Client service cycle")).toHaveValue(cycle.from);
+  await expect.poll(() => readinessModes).toContain("work");
+  await expect(page.getByLabel("Client service cycle").locator("option")).toHaveCount(1);
+  await page.getByRole("tab", { name: "Ad Budget Spent", exact: true }).click();
+  const spend = page.getByRole("region", { name: "Ad Budget Spent" });
+  await expect(spend).toContainText("9,106");
+  await expect(spend).toContainText("20,894");
+  await expect(spend.getByRole("button", { name: /Winter content:/ })).toHaveCount(1);
 });

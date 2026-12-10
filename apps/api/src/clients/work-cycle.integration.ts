@@ -44,6 +44,16 @@ export async function verifyWorkCycles(db: PrismaClient) {
     status: 422,
   });
   const first = await cycles.create(a, client.id, input);
+  const standAlone = await videos.workCycle(a, client.id, undefined, "2026-11-15");
+  assert.equal(standAlone.from, input.from);
+  assert.equal(standAlone.to, input.to);
+  assert.equal("workCycleId" in standAlone ? standAlone.workCycleId : null, first.id);
+  assert.equal((await posts.workCycle(a, client.id, input.from, "2026-11-15")).to, input.to);
+  const adBudget = await new ClientsService(db, () => "2026-11-15").adBudgetSpent(a, client.id);
+  assert.deepEqual(
+    adBudget.cycles.map(({ from, to, displayTo }) => ({ from, to, displayTo })),
+    [{ from: input.from, to: input.to, displayTo: input.to }],
+  );
   const legacy = await db.client.create({
     data: {
       organizationId: org.id,

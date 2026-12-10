@@ -28,3 +28,9 @@ Agency finance periods are not changed.
 
 The migration adds a single private table. No existing finance or readiness
 records are copied, moved or rewritten by installing the feature.
+
+
+The standalone Video and Post Readiness tabs, client readiness summary, and
+Ad Budget Spent use the same saved or agreement-derived dates. Historical
+readiness entries keep their saved weekly boundaries. Ad spend keeps its
+original transaction dates, with gap spend shown separately.

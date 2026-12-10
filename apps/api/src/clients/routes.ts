@@ -68,8 +68,9 @@ export function registerClientRoutes(app:Express,auth:AuthService) {
  });
  app.get(root+"/:id/video-readiness",authenticated,async(req,res)=>{
   res.set("Cache-Control","no-store");
-  const basis=parse(z.enum(["calendar","cycle","client"]).default("calendar"),req.query.basis);
+  const basis=parse(z.enum(["calendar","cycle","client","work"]).default("calendar"),req.query.basis);
   const clientId=parse(id,req.params.id);
+  if(basis==="work"){res.json({data:await videos.workCycle(actor(res),clientId,parse(cycleKey.optional(),req.query.month))});return;}
   if(basis==="client"){res.json({data:await videos.clientCycle(actor(res),clientId,parse(cycleKey.optional(),req.query.month),undefined,parse(id.optional(),req.query.workCycleId))});return;}
   res.json({data:await videos[basis==="cycle"?"cycle":"monthly"](actor(res),clientId,parse(month,req.query.month))});
  });
@@ -83,8 +84,9 @@ export function registerClientRoutes(app:Express,auth:AuthService) {
  // Post readiness uses the same week buckets as videos but independent stock.
  app.get(root+"/:id/post-readiness",authenticated,async(req,res)=>{
   res.set("Cache-Control","no-store");
-  const basis=parse(z.enum(["calendar","cycle","client"]).default("calendar"),req.query.basis);
+  const basis=parse(z.enum(["calendar","cycle","client","work"]).default("calendar"),req.query.basis);
   const clientId=parse(id,req.params.id);
+  if(basis==="work"){res.json({data:await posts.workCycle(actor(res),clientId,parse(cycleKey.optional(),req.query.month))});return;}
   if(basis==="client"){res.json({data:await posts.clientCycle(actor(res),clientId,parse(cycleKey.optional(),req.query.month),undefined,parse(id.optional(),req.query.workCycleId))});return;}
   res.json({data:await posts[basis==="cycle"?"cycle":"monthly"](actor(res),clientId,parse(month,req.query.month))});
  });
