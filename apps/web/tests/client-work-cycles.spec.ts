@@ -61,7 +61,10 @@ test("creates a flexible cycle and opens scoped readiness and finance", async ({
         contacts: [],
         notes: null,
         status: "ACTIVE",
-        version: 1,
+        version: created ? 2 : 1,
+        _count: { workCycles: created ? 1 : 0 },
+        contractStartOn: created ? cycle.from : null,
+        contractEndOn: created ? cycle.to : null,
         onboarding: [],
       };
     else if (path === root + "/overview") data = { readiness: {}, history: [] };
@@ -144,4 +147,9 @@ test("creates a flexible cycle and opens scoped readiness and finance", async ({
   await expect(page.getByLabel("Ready videos week 1")).toHaveCount(0);
   await page.getByRole("button", { name: /Winter content/ }).click();
   await expect(page.getByRole("heading", { name: "Cycle finance" })).toBeVisible();
+  await page.getByRole("tab", { name: "Agreement", exact: true }).click();
+  const agreement = page.getByRole("form", { name: "Edit client agreement" });
+  await expect(agreement.getByLabel("Agreement start", { exact: true })).toHaveValue(cycle.from);
+  await expect(agreement.getByLabel("Agreement end", { exact: true })).toHaveValue(cycle.to);
+  await expect(agreement.getByLabel("Agreement start", { exact: true })).toBeDisabled();
 });

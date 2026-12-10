@@ -3,7 +3,11 @@
 Open **Clients → [client] → Cycles**, then choose **Create cycle**. Give the
 cycle a name and inclusive start and end dates. You can leave gaps but may not
 overlap another cycle for that client. Click a cycle to open its complete window.
-The client agreement and agency finance periods are not changed.
+The first cycle sets the agreement start and end, except that original starts
+used by legacy readiness or renewals are preserved. Later cycles can extend
+the agreement end without changing its start or shortening the agreement.
+A manually ended agreement must be renewed before creating cycles.
+Agency finance periods are not changed.
 
 - Video, regular post and festival post readiness show editable weekly movements.
   Unused stock still carries forward. A previously recorded week keeps its dates

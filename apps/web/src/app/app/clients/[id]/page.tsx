@@ -21,7 +21,7 @@ type Onboarding=typeof clientOnboardingSchema.options[number];
 type Overview={cycle:{key:string};readiness:{from?:string|null;to?:string|null;videos:number;posts:number;festival:number;videosDelivered:number;postsDelivered:number;festivalDelivered:number};financial:{invoiceCount:number;invoiceTotal:string;invoicePaid:string;invoiceOutstanding:string;verifiedPayments:string;paymentCount:number;funds:{received:string;spent:string;closing:string;refunded:string}|null}|null;history:{id:string;action:string;createdAt:string;actor:{displayName:string}|null;beforeRedacted?:Record<string,unknown>;afterRedacted?:Record<string,unknown>}[]};
 const checklistLabels:Record<Onboarding,string>={AGREEMENT:"Agreement completed",BRAND_ASSETS:"Brand assets received",ACCOUNT_ACCESS:"Account access received",STRATEGY:"Strategy agreed",BILLING:"Billing setup completed"};
 type Contact={id:string;name:string;role:string|null;phone:string|null;email:string|null;isPrimary:boolean};
-type Detail={id:string;businessName:string;businessType:string|null;phone:string|null;email:string|null;location:string|null;notes:string|null;
+type Detail={_count?:{workCycles:number};id:string;businessName:string;businessType:string|null;phone:string|null;email:string|null;location:string|null;notes:string|null;
  contractStartOn:string|null;contractEndOn:string|null;monthlyFee:string|null;profitSharePercent?:string|null;monthlyAdBudget:string|null;status:Status;version:number;
  agreementExpired?:boolean;agreementEndedOn?:string|null;agreementEndReason?:string|null;
  sourceLead:{id?:string;businessName:string;googleMapsUrl?:string|null}|null;contacts:Contact[];websiteUrl?:string|null;instagramUrl?:string|null;facebookUrl?:string|null;onboarding?:Onboarding[];currentAgreementStartOn?:string|null;createdAt?:string};
@@ -127,7 +127,7 @@ export default function ClientWorkspacePage(){
     </div>:
     <p className="aw-client-muted">You do not have access to the shared asset library.</p>}
   </section>}
-  {tab==="cycles"&&<ClientWorkCycles key={client.id} clientId={client.id}/>}
+  {tab==="cycles"&&<ClientWorkCycles key={client.id} clientId={client.id} agreementStart={client.contractStartOn?.slice(0,10)} agreementEnd={client.contractEndOn?.slice(0,10)} onCreated={load}/>}
   {tab==="video"&&<ClientVideoReadiness clientId={client.id}/>}
   {tab==="influencer"&&<ClientInfluencerShoot key={client.id} clientId={client.id}/>}
    {tab==="ad-budget"&&canFinance&&<ClientAdBudgetSpent clientId={client.id} agreementEnd={(client.agreementEndedOn??client.contractEndOn)?.slice(0,10)??null}/>}
@@ -150,8 +150,9 @@ export default function ClientWorkspacePage(){
       <label>Email<input className="field" type="email" value={form.email} onChange={e=>setForm(v=>v?{...v,email:e.target.value}:v)}/></label>
       <label>Location<input className="field" value={form.location} onChange={e=>setForm(v=>v?{...v,location:e.target.value}:v)}/></label>
       <label>Status<select className="field" value={form.status} disabled={!!client.agreementEndedOn} onChange={e=>setForm(v=>v?{...v,status:e.target.value as Status}:v)}><option>ACTIVE</option><option>PAUSED</option><option>ARCHIVED</option>{client.status==="EXPIRED"&&<option>EXPIRED</option>}</select></label>
-      <label>Agreement start<input className="field" type="date" disabled={!!client.currentAgreementStartOn} value={form.contractStartOn} onChange={e=>setForm(v=>v?{...v,contractStartOn:e.target.value}:v)}/></label>
-      <label>Agreement end<input className="field" type="date" disabled={!!client.currentAgreementStartOn} min={form.contractStartOn||undefined} value={form.contractEndOn} onChange={e=>setForm(v=>v?{...v,contractEndOn:e.target.value}:v)}/></label>
+      <label>Agreement start<input className="field" type="date" disabled={!!client.currentAgreementStartOn||!!client._count?.workCycles} value={form.contractStartOn} onChange={e=>setForm(v=>v?{...v,contractStartOn:e.target.value}:v)}/></label>
+      <label>Agreement end<input className="field" type="date" disabled={!!client.currentAgreementStartOn||!!client._count?.workCycles} min={form.contractStartOn||undefined} value={form.contractEndOn} onChange={e=>setForm(v=>v?{...v,contractEndOn:e.target.value}:v)}/></label>
+      {!!client._count?.workCycles&&<p className="aw-client-muted aw-client-wide">Dates follow the client’s cycles. Add a cycle to extend the end date; the original start stays the same.</p>}
       {canFinance&&<><label>Service charge type<select className="field" disabled={!!client.currentAgreementStartOn} value={form.feeType} onChange={e=>setForm(v=>v?{...v,feeType:e.target.value as Editing["feeType"]}:v)}><option value="fixed">Fixed monthly charge (₹)</option><option value="profit">Percentage of client profit (%)</option></select></label>
       {form.feeType==="profit"?<label>Monthly profit share (%)<input className="field" type="number" disabled={!!client.currentAgreementStartOn} required min="0.0001" max="100" step="0.0001" value={form.profitSharePercent} onChange={e=>setForm(v=>v?{...v,profitSharePercent:e.target.value}:v)}/></label>:<label>Monthly service charge only (₹)<input className="field" inputMode="decimal" type="number" disabled={!!client.currentAgreementStartOn} min="0" step="0.0001" placeholder="15000" value={form.monthlyFee} onChange={e=>setForm(v=>v?{...v,monthlyFee:e.target.value}:v)}/></label>}
       <label>Monthly ad budget (₹)<input className="field" inputMode="decimal" type="number" disabled={!!client.currentAgreementStartOn} min="0" step="0.0001" placeholder="3000" value={form.monthlyAdBudget} onChange={e=>setForm(v=>v?{...v,monthlyAdBudget:e.target.value}:v)}/></label>

@@ -132,7 +132,17 @@ function Rows({
   );
 }
 
-export function ClientWorkCycles({ clientId }: { clientId: string }) {
+export function ClientWorkCycles({
+  clientId,
+  agreementStart,
+  agreementEnd,
+  onCreated,
+}: {
+  clientId: string;
+  agreementStart?: string;
+  agreementEnd?: string;
+  onCreated?: () => Promise<void>;
+}) {
   const { session, request } = useAuth();
   const canEdit = !!session?.identity.permissions.includes("clients.edit");
   const canFinance = !!session?.identity.permissions.includes("finance.read.all");
@@ -190,7 +200,7 @@ export function ClientWorkCycles({ clientId }: { clientId: string }) {
       setSelected(cycle.id);
       setAdding(false);
       setForm(todayForm());
-      await load();
+      await Promise.all([load(), onCreated?.()]);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not create this cycle");
     } finally {
@@ -204,13 +214,24 @@ export function ClientWorkCycles({ clientId }: { clientId: string }) {
         <div className="aw-client-panel-heading">
           <div>
             <h2>Cycles</h2>
-            <p>Create a named period of any length. Gaps are allowed; overlapping dates aren’t.</p>
+            <p>
+              Create a named period of any length. Gaps are allowed; overlapping dates aren’t. The
+              first cycle sets the agreement dates for new clients. Later cycles can extend the end
+              date without moving the original start.
+            </p>
           </div>
           {canEdit && !adding && (
             <button
               type="button"
               className="aw-client-primary"
               onClick={() => {
+                if (cycles?.length === 0) {
+                  setForm({
+                    name: "",
+                    from: agreementStart ?? agencyToday(),
+                    to: agreementEnd ?? "",
+                  });
+                }
                 setAdding(true);
                 setError("");
               }}

@@ -87,7 +87,7 @@ export class ClientsService {
  async detail(a:Principal,id:string){
    await this.existing(a,id);
    const client=await this.db.client.findFirstOrThrow({where:{id,organizationId:a.organizationId},
-     include:{contacts:{orderBy:[{isPrimary:"desc"},{createdAt:"asc"}]},
+     include:{_count:{select:{workCycles:true}},contacts:{orderBy:[{isPrimary:"desc"},{createdAt:"asc"}]},
        sourceLead:{select:{id:true,businessName:true,status:true,googleMapsUrl:true}}}});
    const result={...client,agreementExpired:agreementExpired(client,this.today())};
    return a.permissions.has("finance.read.all")?result:{...result,monthlyFee:null,profitSharePercent:null,monthlyAdBudget:null};
@@ -216,6 +216,10 @@ export class ClientsService {
    const previous=await this.db.client.findUniqueOrThrow({where:{id}});
    const changed=(value:unknown,old:Prisma.Decimal|null)=>value!==undefined&&(value===null?old!==null:old===null||!old.equals(String(value)));
    if(previous.currentAgreementStartOn&&(changed(data.monthlyFee,previous.monthlyFee)||changed(data.profitSharePercent,previous.profitSharePercent)||changed(data.monthlyAdBudget,previous.monthlyAdBudget)))throw invalid("Use Renew agreement to change renewed commercial terms");
+   const requestedStartChange=fields.contractStartOn!==undefined&&fields.contractStartOn!==(previous.contractStartOn?.toISOString().slice(0,10)??"");
+   const requestedEndChange=fields.contractEndOn!==undefined&&fields.contractEndOn!==(previous.contractEndOn?.toISOString().slice(0,10)??"");
+   if((requestedStartChange||requestedEndChange)&&await this.db.clientWorkCycle.findFirst({where:{clientId:id},select:{id:true}}))
+     throw invalid("Agreement dates are managed by the client’s cycles. Add a cycle to extend the agreement.");
    if(previous.contractStartOn&&fields.contractStartOn!==undefined&&fields.contractStartOn!==previous.contractStartOn.toISOString().slice(0,10)){
      const [videos,posts]=await Promise.all([this.db.clientVideoWeek.count({where:{organizationId:a.organizationId,clientId:id}}),this.db.clientPostWeek.count({where:{organizationId:a.organizationId,clientId:id}})]);
      if(videos||posts)throw invalid("Agreement start cannot change after readiness records have been created");

@@ -46,7 +46,9 @@ export function registerClientRoutes(app:Express,auth:AuthService) {
  });
  app.post(root+"/:id/cycles",authenticated,async(req,res)=>{
    const input=parse(z.strictObject({name:z.string().trim().min(1).max(100),from:z.iso.date(),to:z.iso.date()}),req.body);
-   res.status(201).json({data:await cycles.create(actor(res),parse(id,req.params.id),input)});
+   const data=await cycles.create(actor(res),parse(id,req.params.id),input);
+   await workspaceReadCache().invalidateOrganization(actor(res).organizationId);
+   res.status(201).json({data});
  });
  app.get(root+"/:id/cycles/:cycleId",authenticated,async(req,res)=>{
    res.set("Cache-Control","no-store");

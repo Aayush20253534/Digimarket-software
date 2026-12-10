@@ -4,6 +4,7 @@ import type { PrismaClient } from "@digimarket/db";
 import type { Principal } from "../auth/service";
 import { ClientVideoReadinessService } from "./video-readiness-service";
 import { ClientPostReadinessService } from "./post-readiness-service";
+import { ClientsService } from "./service";
 import { ClientWorkCycleService } from "./work-cycle-service";
 
 export async function verifyWorkCycles(db: PrismaClient) {
@@ -43,6 +44,45 @@ export async function verifyWorkCycles(db: PrismaClient) {
     status: 422,
   });
   const first = await cycles.create(a, client.id, input);
+  const legacy = await db.client.create({
+    data: {
+      organizationId: org.id,
+      createdById: user.id,
+      businessName: "Legacy client",
+      contractStartOn: new Date("2026-10-01"),
+      contractEndOn: new Date("2026-10-31"),
+    },
+  });
+  await db.clientVideoWeek.create({
+    data: {
+      organizationId: org.id,
+      clientId: legacy.id,
+      month: "2026-10",
+      week: 1,
+      readyAdded: 2,
+      updatedById: user.id,
+    },
+  });
+  await cycles.create(a, legacy.id, {
+    name: "First custom period",
+    from: "2026-11-10",
+    to: "2026-12-02",
+  });
+  const preserved = await db.client.findUniqueOrThrow({ where: { id: legacy.id } });
+  assert.equal(preserved.contractStartOn?.toISOString().slice(0, 10), "2026-10-01");
+  assert.equal(preserved.contractEndOn?.toISOString().slice(0, 10), "2026-12-02");
+  await db.client.update({
+    where: { id: legacy.id },
+    data: { status: "EXPIRED", agreementEndedOn: new Date("2026-11-26") },
+  });
+  await assert.rejects(
+    () =>
+      cycles.create(a, legacy.id, { name: "Do not reopen", from: "2026-12-03", to: "2026-12-15" }),
+    { status: 422 },
+  );
+  const initialAgreement = await db.client.findUniqueOrThrow({ where: { id: client.id } });
+  assert.equal(initialAgreement.contractStartOn?.toISOString().slice(0, 10), input.from);
+  assert.equal(initialAgreement.contractEndOn?.toISOString().slice(0, 10), input.to);
   const second = await cycles.create(a, client.id, {
     name: "After the break",
     from: "2026-12-22",
@@ -51,6 +91,26 @@ export async function verifyWorkCycles(db: PrismaClient) {
   await assert.rejects(
     () => cycles.create(a, client.id, { ...input, from: "2026-12-12", to: "2026-12-15" }),
     { status: 409 },
+  );
+  const extendedAgreement = await db.client.findUniqueOrThrow({ where: { id: client.id } });
+  assert.equal(extendedAgreement.contractStartOn?.toISOString().slice(0, 10), input.from);
+  assert.equal(extendedAgreement.contractEndOn?.toISOString().slice(0, 10), "2027-01-03");
+  await assert.rejects(
+    () =>
+      new ClientsService(db).update(a, client.id, {
+        version: extendedAgreement.version,
+        contractEndOn: "2028-01-01",
+      }),
+    { status: 422 },
+  );
+  await assert.rejects(
+    () =>
+      cycles.create(a, client.id, {
+        name: "Before the original start",
+        from: "2026-09-20",
+        to: "2026-09-30",
+      }),
+    { status: 422 },
   );
   const concurrent = await Promise.allSettled([
     cycles.create(a, client.id, { name: "Overlapping A", from: "2027-02-01", to: "2027-02-20" }),
@@ -65,6 +125,15 @@ export async function verifyWorkCycles(db: PrismaClient) {
     data: { organizationId: org.id, createdById: user.id, businessName: "Unrelated Client" },
   });
   await assert.rejects(() => cycles.details(a, unrelated.id, first.id), { status: 404 });
+  const latest = await db.client.findUniqueOrThrow({ where: { id: client.id } });
+  await cycles.create(a, client.id, {
+    name: "Historical gap",
+    from: "2026-12-16",
+    to: "2026-12-17",
+  });
+  const unchanged = await db.client.findUniqueOrThrow({ where: { id: client.id } });
+  assert.equal(unchanged.contractEndOn?.getTime(), latest.contractEndOn?.getTime());
+  assert.equal(unchanged.contractStartOn?.getTime(), latest.contractStartOn?.getTime());
   const video = await videos.clientCycle(a, client.id, undefined, "2026-12-10", first.id);
   assert.equal(video.weeks.length, 11);
   assert.equal(video.weeks.at(-1)?.to, input.to);
@@ -165,6 +234,6 @@ export async function verifyWorkCycles(db: PrismaClient) {
     await db.auditLog.count({
       where: { entityId: client.id, action: "clients.work_cycle_created" },
     }),
-    3,
+    4,
   );
 }

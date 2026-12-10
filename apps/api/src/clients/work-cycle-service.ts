@@ -83,6 +83,77 @@ export class ClientWorkCycleService {
           })
         )
           throw overlap();
+        const client = await tx.client.findFirst({
+          where: { id: clientId, organizationId: a.organizationId },
+          select: {
+            contractStartOn: true,
+            contractEndOn: true,
+            currentAgreementStartOn: true,
+            agreementEndedOn: true,
+            status: true,
+            version: true,
+          },
+        });
+        if (!client) throw missing();
+        if (
+          client.status === "ARCHIVED" ||
+          client.status === "EXPIRED" ||
+          client.agreementEndedOn
+        ) {
+          throw invalid(
+            "Renew a manually ended agreement before adding a service cycle. Archived clients cannot add cycles.",
+          );
+        }
+        const previous = await tx.clientWorkCycle.aggregate({
+          where: { clientId },
+          _min: { startOn: true },
+          _max: { endOn: true },
+          _count: true,
+        });
+        const hasCycles = previous._count > 0;
+        let agreementStart = hasCycles
+          ? (client.contractStartOn ?? previous._min.startOn ?? startOn)
+          : startOn;
+        if (
+          !hasCycles &&
+          client.contractStartOn &&
+          client.contractStartOn.getTime() !== startOn.getTime()
+        ) {
+          const scope = { clientId, organizationId: a.organizationId };
+          const [videos, posts, shoots] = await Promise.all([
+            tx.clientVideoWeek.count({ where: scope }),
+            tx.clientPostWeek.count({ where: scope }),
+            tx.clientInfluencerCycle.count({ where: scope }),
+          ]);
+          if (client.currentAgreementStartOn || videos || posts || shoots) {
+            // Existing records use the original date for legacy week keys and renewals.
+            agreementStart = client.contractStartOn;
+          }
+        }
+        if (startOn < agreementStart)
+          throw invalid("A cycle cannot start before the original agreement start.");
+        const agreementEnd = [
+          endOn,
+          previous._max.endOn,
+          hasCycles || client.currentAgreementStartOn ? client.contractEndOn : null,
+        ]
+          .filter((date): date is Date => date !== null)
+          .reduce((latest, date) => (date > latest ? date : latest), endOn);
+        if (client.currentAgreementStartOn && agreementEnd < client.currentAgreementStartOn)
+          throw invalid("The agreement end cannot precede the current renewal.");
+        const datesChanged =
+          client.contractStartOn?.getTime() !== agreementStart.getTime() ||
+          client.contractEndOn?.getTime() !== agreementEnd.getTime();
+        if (datesChanged || !hasCycles) {
+          await tx.client.update({
+            where: { id: clientId },
+            data: {
+              contractStartOn: agreementStart,
+              contractEndOn: agreementEnd,
+              version: { increment: 1 },
+            },
+          });
+        }
         const row = await tx.clientWorkCycle.create({
           data: { clientId, name: input.name, startOn, endOn },
           select: selection,
@@ -94,7 +165,16 @@ export class ClientWorkCycleService {
             entityType: "Client",
             entityId: clientId,
             action: "clients.work_cycle_created",
-            afterRedacted: { cycleId: row.id, ...input },
+            beforeRedacted: {
+              agreementStart: client.contractStartOn ? iso(client.contractStartOn) : null,
+              agreementEnd: client.contractEndOn ? iso(client.contractEndOn) : null,
+            },
+            afterRedacted: {
+              cycleId: row.id,
+              ...input,
+              agreementStart: iso(agreementStart),
+              agreementEnd: iso(agreementEnd),
+            },
           },
         });
         return { id: row.id, name: row.name, ...workCyclePeriod(row) };
