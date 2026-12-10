@@ -10,7 +10,8 @@ permissions:
 
 jobs:
   approvals:
-    runs-on: ubuntu-latest
+    # Keep Playwright system dependencies on the same runner as Module 4.
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
     services:
       postgres:
