@@ -3,6 +3,11 @@
 Open **Clients → [client] → Cycles**, then choose **Create cycle**. Give the
 cycle a name and inclusive start and end dates. You can leave gaps but may not
 overlap another cycle for that client. Click a cycle to open its complete window.
+A dated agreement with no saved custom cycles already appears as
+**Cycle 1: Original agreement**. No manual duplicate is needed. A previously
+renewed client uses its current renewal dates rather than guessing historical
+coverage. The initial period is saved when a later cycle is added, so
+extending the agreement cannot stretch the old cycle.
 The first cycle sets the agreement start and end, except that original starts
 used by legacy readiness or renewals are preserved. Later cycles can extend
 the agreement end without changing its start or shortening the agreement.

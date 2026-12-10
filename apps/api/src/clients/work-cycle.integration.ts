@@ -63,11 +63,34 @@ export async function verifyWorkCycles(db: PrismaClient) {
       updatedById: user.id,
     },
   });
+  const fallback = await cycles.list(a, legacy.id);
+  assert.deepEqual(fallback, [
+    { id: legacy.id, name: "Cycle 1: Original agreement", from: "2026-10-01", to: "2026-10-31" },
+  ]);
+  assert.equal(await db.clientWorkCycle.count({ where: { clientId: legacy.id } }), 0);
+  assert.equal((await cycles.details(a, legacy.id, legacy.id)).cycle?.to, "2026-10-31");
+  assert.equal(
+    (await videos.clientCycle(a, legacy.id, undefined, "2026-12-10", legacy.id)).readyThisMonth,
+    2,
+  );
+  assert.equal((await cycles.details(a, legacy.id, "unassigned")).unassigned.length, 0);
+  await assert.rejects(
+    () =>
+      cycles.create(a, legacy.id, {
+        name: "Duplicate agreement",
+        from: "2026-10-01",
+        to: "2026-10-31",
+      }),
+    { status: 409 },
+  );
+  assert.equal(await db.clientWorkCycle.count({ where: { clientId: legacy.id } }), 0);
   await cycles.create(a, legacy.id, {
     name: "First custom period",
     from: "2026-11-10",
     to: "2026-12-02",
   });
+  assert.equal((await cycles.details(a, legacy.id, legacy.id)).cycle?.to, "2026-10-31");
+  assert.equal(await db.clientWorkCycle.count({ where: { clientId: legacy.id } }), 2);
   const preserved = await db.client.findUniqueOrThrow({ where: { id: legacy.id } });
   assert.equal(preserved.contractStartOn?.toISOString().slice(0, 10), "2026-10-01");
   assert.equal(preserved.contractEndOn?.toISOString().slice(0, 10), "2026-12-02");

@@ -14,6 +14,35 @@ const overlap = () =>
     "That range overlaps another cycle for this client. Pick non-overlapping dates.",
   );
 const selection = { id: true, name: true, startOn: true, endOn: true } as const;
+const agreementSelection = {
+  id: true,
+  contractStartOn: true,
+  contractEndOn: true,
+  currentAgreementStartOn: true,
+  agreementEndedOn: true,
+} as const;
+
+function agreementCycle(client: {
+  id: string;
+  contractStartOn: Date | null;
+  contractEndOn: Date | null;
+  currentAgreementStartOn: Date | null;
+  agreementEndedOn: Date | null;
+}) {
+  const startOn = client.currentAgreementStartOn ?? client.contractStartOn;
+  const endOn = client.agreementEndedOn ?? client.contractEndOn;
+  if (!startOn || !endOn || startOn > endOn) return null;
+  // Use the client's UUID as a stable identifier before and after materialization.
+  return {
+    id: client.id,
+    name: client.currentAgreementStartOn
+      ? "Agreement renewal cycle"
+      : "Cycle 1: Original agreement",
+    startOn,
+    endOn,
+  };
+}
+
 const range = (cycle: { startOn: Date; endOn: Date }) => ({ gte: cycle.startOn, lte: cycle.endOn });
 export const workCyclePeriod = (cycle: { startOn: Date; endOn: Date }) => ({
   from: iso(cycle.startOn),
@@ -30,8 +59,22 @@ export async function findWorkCycle(
     where: { id, clientId, client: { organizationId: a.organizationId } },
     select: selection,
   });
-  if (!row) throw missing();
-  return row;
+  if (row) return row;
+  if (id === clientId) {
+    const client = await db.client.findFirst({
+      where: { id: clientId, organizationId: a.organizationId, workCycles: { none: {} } },
+      select: agreementSelection,
+    });
+    const baseline = client && agreementCycle(client);
+    if (baseline) return baseline;
+    // The next cycle may have been created between these reads.
+    const persisted = await db.clientWorkCycle.findFirst({
+      where: { id, clientId, client: { organizationId: a.organizationId } },
+      select: selection,
+    });
+    if (persisted) return persisted;
+  }
+  throw missing();
 }
 
 export class ClientWorkCycleService {
@@ -41,23 +84,25 @@ export class ClientWorkCycleService {
     if (!a.permissions.has("clients.read")) throw forbidden();
     const client = await this.db.client.findFirst({
       where: { id, organizationId: a.organizationId },
-      select: { id: true, contractStartOn: true, contractEndOn: true },
+      select: agreementSelection,
     });
     if (!client) throw missing();
     return client;
   }
 
-  private rows(a: Principal, clientId: string) {
-    return this.db.clientWorkCycle.findMany({
-      where: { clientId, client: { organizationId: a.organizationId } },
+  private async rows(a: Principal, client: Awaited<ReturnType<ClientWorkCycleService["client"]>>) {
+    const rows = await this.db.clientWorkCycle.findMany({
+      where: { clientId: client.id, client: { organizationId: a.organizationId } },
       orderBy: { startOn: "desc" },
       select: selection,
     });
+    const baseline = rows.length ? null : agreementCycle(client);
+    return baseline ? [baseline] : rows;
   }
 
   async list(a: Principal, clientId: string) {
-    await this.client(a, clientId);
-    return (await this.rows(a, clientId)).map(({ id, name, ...dates }) => ({
+    const client = await this.client(a, clientId);
+    return (await this.rows(a, client)).map(({ id, name, ...dates }) => ({
       id,
       name,
       ...workCyclePeriod(dates),
@@ -85,14 +130,7 @@ export class ClientWorkCycleService {
           throw overlap();
         const client = await tx.client.findFirst({
           where: { id: clientId, organizationId: a.organizationId },
-          select: {
-            contractStartOn: true,
-            contractEndOn: true,
-            currentAgreementStartOn: true,
-            agreementEndedOn: true,
-            status: true,
-            version: true,
-          },
+          select: { ...agreementSelection, status: true },
         });
         if (!client) throw missing();
         if (
@@ -110,7 +148,15 @@ export class ClientWorkCycleService {
           _max: { endOn: true },
           _count: true,
         });
-        const hasCycles = previous._count > 0;
+        const baseline = previous._count === 0 ? agreementCycle(client) : null;
+        if (baseline) {
+          if (startOn <= baseline.endOn && endOn >= baseline.startOn) throw overlap();
+          if (startOn < baseline.startOn)
+            throw invalid("The next cycle must follow the original agreement cycle.");
+          // Pin the original end before extending the agreement in this transaction.
+          await tx.clientWorkCycle.create({ data: { ...baseline, clientId } });
+        }
+        const hasCycles = previous._count > 0 || !!baseline;
         let agreementStart = hasCycles
           ? (client.contractStartOn ?? previous._min.startOn ?? startOn)
           : startOn;
@@ -190,7 +236,7 @@ export class ClientWorkCycleService {
     const client = await this.client(a, clientId);
     const scope = { clientId, organizationId: a.organizationId };
     const cycle = id === "unassigned" ? null : await findWorkCycle(this.db, a, clientId, id);
-    const all = cycle ? [] : await this.rows(a, clientId);
+    const all = cycle ? [] : await this.rows(a, client);
     const covered = all.map(range);
     const inRange = (on: Date) =>
       cycle

@@ -225,7 +225,16 @@ export function ClientWorkCycles({
               type="button"
               className="aw-client-primary"
               onClick={() => {
-                if (cycles?.length === 0) {
+                if (cycles?.length) {
+                  const lastEnd = cycles.reduce(
+                    (last, c) => (c.to > last ? c.to : last),
+                    cycles[0]!.to,
+                  );
+                  const next = new Date(Date.parse(lastEnd + "T00:00:00Z") + 86400000)
+                    .toISOString()
+                    .slice(0, 10);
+                  setForm({ name: "", from: next, to: "" });
+                } else if (cycles?.length === 0) {
                   setForm({
                     name: "",
                     from: agreementStart ?? agencyToday(),
@@ -306,7 +315,7 @@ export function ClientWorkCycles({
         {!cycles && !error && <Spinner label="Loading client cycles…" />}
         {cycles?.length === 0 && (
           <p className="aw-client-muted">
-            No custom cycles yet. Existing agreement records are unchanged.
+            No cycles yet. Add the first cycle or save start and end dates on the agreement.
           </p>
         )}
         <div className="aw-client-service-grid">
