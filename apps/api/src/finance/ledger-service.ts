@@ -592,6 +592,13 @@ export class FinanceLedgerService {
       };
     });
   }
+  // One-time Amplify World year-end boundary. Never changes saved closes or client cycles.
+  private static readonly yearEnd2026 = {
+    organizationId: "91173377-9138-4c0a-a760-78af0f136061",
+    from: "2026-11-22",
+    to: "2026-12-31",
+  } as const;
+
   // Financial reporting is anchored to the last saved close, never the calendar alone.
   async cycleState(a: Principal, db: DB = this.db) {
     if (!a.permissions.has("finance.read.all") && !a.permissions.has("finance.entry.read.own")) throw forbidden();
@@ -604,11 +611,14 @@ export class FinanceLedgerService {
       const d = day(date); d.setUTCDate(d.getUTCDate() + delta); return textDay(d);
     };
     const from = history.length ? nextDay(history[0].to, 1) : AGENCY_START_DATE;
-    const plannedThrough = businessCycle(from).to;
+    const rollover = FinanceLedgerService.yearEnd2026;
+    const fixedEnd = a.organizationId === rollover.organizationId && from === rollover.from;
+    const plannedThrough = fixedEnd ? rollover.to : businessCycle(from).to;
     const today = this.today();
     const canClose = today > plannedThrough;
-    const current = { from, to: today > plannedThrough ? today : plannedThrough };
-    const closePeriod = { from, to: canClose ? nextDay(today, -1) : plannedThrough };
+    // A delayed approval must not pull January transactions into the year-end close.
+    const current = { from, to: !fixedEnd && canClose ? today : plannedThrough };
+    const closePeriod = { from, to: !fixedEnd && canClose ? nextDay(today, -1) : plannedThrough };
     return { current, history, closePeriod, canClose, plannedThrough };
   }
 
@@ -632,7 +642,7 @@ export class FinanceLedgerService {
       await financeLock(tx, a.organizationId);
       const review = await this.simpleCycleReview(a, tx);
       if (!review.canClose || review.closePeriod.from !== p.from || review.closePeriod.to !== p.to)
-        throw new AuthError(409, "CLOSE_BLOCKED", "Only the current cycle can be closed after its scheduled 21st. Refresh the review.");
+        throw new AuthError(409, "CLOSE_BLOCKED", "Only the current cycle can be closed after its scheduled end date. Refresh the review.");
       if (review.pending)
         throw new AuthError(409, "CLOSE_BLOCKED", "Resolve pending financial entries before closing.");
       if (!decimal(income).eq(review.postedIncome) || !decimal(expense).eq(review.postedTotalExpense))
@@ -691,6 +701,9 @@ export class FinanceLedgerService {
       blockers: string[] = [];
     if (cycle.from !== p.from || cycle.to !== p.to || p.from < AGENCY_START_DATE)
       blockers.push("Select one complete work cycle starting on the 22nd.");
+    const rollover = FinanceLedgerService.yearEnd2026;
+    if (a.organizationId === rollover.organizationId && p.to >= rollover.from && p.from <= rollover.to)
+      blockers.push("Use Close a work cycle for the December 2026 year-end window.");
     if (p.to >= this.today()) blockers.push("The selected cycle has not ended.");
     const priorDate = day(p.from);
     priorDate.setUTCDate(priorDate.getUTCDate() - 1);

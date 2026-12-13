@@ -75,3 +75,26 @@ describe("manual financial cycle state",()=>{
   expect(await new FinanceLedgerService(db as unknown as PrismaClient,()=> "2026-11-25").cycleState(actor)).toMatchObject({current:{from:"2026-11-25",to:"2026-12-21"},canClose:false});
  });
 });
+
+describe("Amplify World 2026 finance rollover",()=>{
+ const rolloverActor={...actor,organizationId:"91173377-9138-4c0a-a760-78af0f136061"};
+ const historical={from:new Date("2026-10-22"),to:new Date("2026-11-21"),closedAt:new Date("2026-11-22")};
+ const yearEnd={from:"2026-11-22",to:"2026-12-31"};
+ it.each([["2026-12-22",false],["2026-12-31",false],["2027-01-01",true],["2027-01-05",true]] as const)(
+  "keeps the exact closing date on %s, even if approval is late",async(today,canClose)=>{
+   const {db}=fixture();
+   db.financePeriodClose.findMany.mockResolvedValue([historical]);
+   const ledger=new FinanceLedgerService(db as unknown as PrismaClient,()=>today);
+   expect(await ledger.cycleState(rolloverActor)).toMatchObject({current:yearEnd,closePeriod:yearEnd,canClose,history:[period]});
+   expect(await ledger.cycleState(actor)).toMatchObject({plannedThrough:"2026-12-21"});
+  }
+ );
+ it("starts January on the 1st once the December close is saved, without moving past ranges",async()=>{
+  const {db}=fixture();
+  db.financePeriodClose.findMany.mockResolvedValue([{from:new Date(yearEnd.from),to:new Date(yearEnd.to),closedAt:new Date("2027-01-05")},historical]);
+  const ledger=new FinanceLedgerService(db as unknown as PrismaClient,()=> "2027-01-05");
+  expect(await ledger.cycleState(rolloverActor)).toMatchObject({
+   current:{from:"2027-01-01",to:"2027-01-21"},canClose:false,history:[yearEnd,period],
+  });
+ });
+});

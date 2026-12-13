@@ -1153,13 +1153,13 @@ export function CycleClosingPage() {
     {data && <>
       <Card title="Current cycle">
         <p>{data.closePeriod.from} through {data.closePeriod.to} (inclusive)</p>
-        <p className="mt-2 text-sm text-slate-400">Closing becomes available after {data.plannedThrough} (India time). Today's dated entries belong to the new cycle after closure.</p>
+        <p className="mt-2 text-sm text-slate-400">Closing becomes available after {data.plannedThrough} (India time). The next cycle starts the day after the closing date.</p>
       </Card>
       <div className="grid gap-3 sm:grid-cols-2">
         <Card title="Total income"><strong className="text-2xl">{money(data.postedIncome)}</strong></Card>
         <Card title="Total expense"><strong className="text-2xl">{money(data.postedTotalExpense)}</strong><p className="text-sm text-slate-400">Includes salaries and client advertising.</p></Card>
       </div>
-      {!data.canClose && <Notice>The cycle cannot be closed before its scheduled 21st has ended.</Notice>}
+      {!data.canClose && <Notice>The cycle cannot be closed before its scheduled end date has passed.</Notice>}
       {!!data.pending && <Notice kind="error">{data.pending} pending financial entries must be resolved first.</Notice>}
       {l.write && <Card title="Confirm closing">
         <form className="space-y-4" onSubmit={async e => {
