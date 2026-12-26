@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Download, MapPin, PhoneCall, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Download, MapPin, PhoneCall, Plus, RefreshCw, Trash2, Users, Clock3, Check, TrendingUp } from "lucide-react";
 import Link from "next/link";
 import {leadCycles,cycleLabel,type LeadTemperature} from "@digimarket/contracts";
 import { useAuth } from "@/components/auth-provider";
@@ -23,6 +23,7 @@ type Activity={id:string;kind:string;note:string|null;createdAt:string;actor:{di
 type Detail=Lead&{activities:Activity[];canEdit:boolean;canExpire?:boolean;linkedClientId?:string|null};
 type Page={items:Lead[];nextCursor:string|null;total:number};
 type Metrics={expired?:number;callNotPicking:number;callBusy:number;total:number;pending:number;yetToCall:number;meetingProcess:number;decisionPending:number;agreementPending:number;followUp:number;approved:number;rejected:number;converted:number;conversionRatePercent:number};
+type LeadOverviewAnalytics={trends:{daily:{name:string;count:number}[]};sources:{name:string;total:number}[]};
 type LeadSource="COLD_CALL"|"META_LEADS"|"REFERRAL";
 const leadSources:{value:LeadSource;label:string}[]=[{value:"COLD_CALL",label:"Cold Call"},{value:"META_LEADS",label:"Meta Leads"},{value:"REFERRAL",label:"Referral"}];
 const sourceLabel=(value:string|null)=>value==="META_LEADS"||value==="WHATSAPP"?"Meta Leads":value==="COLD_CALL"||!value?"Cold Call":value==="REFERRAL"?"Referral":value;
@@ -54,6 +55,8 @@ export default function LeadsPage(){
  });
  const [totalLeads,setTotalLeads]=useState<number|null>(null);
  const [metrics,setMetrics]=useState<Metrics|null>(null);
+ const [analytics,setAnalytics]=useState<{key:string;data:LeadOverviewAnalytics}|null>(null);
+ const [analyticsVersion,setAnalyticsVersion]=useState(0);
  const [nextCursor,setNextCursor]=useState<string|null>(null);
  const [legacySort,setLegacySort]=useState(false);
  const [cursor,setCursor]=useState<string|null>(null);
@@ -62,6 +65,15 @@ export default function LeadsPage(){
  const cycleKey=cycleChoice==="total"?"":cycleChoice==="current"?(cycles[0]?.key??""):cycleChoice;
  const cycleQuery=cycleKey?"?"+new URLSearchParams({cycle:cycleKey}):"";
  useEffect(()=>{const refresh=()=>setCycles(previous=>{const next=leadCycles();return previous[0]?.key===next[0]?.key?previous:next;});const timer=window.setInterval(refresh,60_000);window.addEventListener("focus",refresh);return()=>{window.clearInterval(timer);window.removeEventListener("focus",refresh);};},[]);
+ useEffect(()=>{
+   setAnalytics(null);
+   const period=cycles.find(c=>c.key===cycleKey);
+   if(!period||!session?.identity.permissions.includes("reports.business.read")||!canRead)return;
+   let live=true;
+   void request<LeadOverviewAnalytics>("/reports/leads?"+new URLSearchParams({from:period.from,to:period.to,page:"1",limit:"1"}),{cache:"prefer"})
+     .then(data=>{if(live&&Array.isArray(data?.trends?.daily)&&Array.isArray(data?.sources))setAnalytics({key:cycleKey,data});}).catch(()=>{});
+   return()=>{live=false;};
+ },[cycleKey,cycles,canRead,request,session?.identity.permissions,analyticsVersion]);
  const [stage,setStage]=useState("");
  const [sourceFilter,setSourceFilter]=useState<""|LeadSource>("");
  const [temperatureFilter,setTemperatureFilter]=useState<""|LeadTemperature>("");
@@ -127,6 +139,7 @@ export default function LeadsPage(){
  const changeCycle=(choice:string)=>{if(choice===cycleChoice)return;loadSequence.current++;setCycleChoice(choice);setCursor(null);setHistory([]);setTotalLeads(null);setItems([]);setMetrics(null);setNextCursor(null);setCheckedLeads({});setStage("");setLoading(true);};
  useEffect(()=>{setCursor(null);setHistory([]);setCheckedLeads({});},[cycleKey]);
  const load=useCallback(async(force=true)=>{
+   if(force)setAnalyticsVersion(v=>v+1);
    if(!canRead){setLoading(false);return;}
    if(!preferencesReady)return;
    const sequence=++loadSequence.current;
@@ -300,23 +313,29 @@ export default function LeadsPage(){
  if(!session)return <Spinner label="Checking CRM access…"/>;
  if(!canRead)return <><PageHeader title="Leads access denied"/><Notice kind="error">Your account cannot view shared leads.</Notice></>;
  return <div data-aw-module="leads" className="aw-module-root space-y-4">
-   <SalesWorkspaceNav/>
-   <PageHeader eyebrow="Sales pipeline" title="Leads CRM"
-     description="Manage calls, follow-ups, meetings and prospects in one shared register."
-     actions={<div className="flex flex-wrap gap-2">
+   <PageHeader title="Leads overview"
+     actions={<section aria-label="Lead business cycle" className="aw-reference-lead-actions flex flex-wrap items-center gap-2">
+       <button type="button" className={cycleChoice==="total"?"btn-primary":"btn-secondary"} aria-pressed={cycleChoice==="total"} disabled={busy} onClick={()=>{if(cycleChoice!=="total")changeCycle("total");}}>Total</button>
+       <select className="field" aria-label="Lead cycle" title="Business cycle" value={cycleChoice==="total"?"total":cycleChoice==="current"?(cycles[0]?.key??"total"):cycleChoice} disabled={busy} onChange={e=>changeCycle(e.target.value===cycles[0]?.key?"current":e.target.value)}>
+         <option value="total">All cycles</option>{cycles.map((c,i)=><option key={c.key} value={c.key}>{cycleLabel(c.key)} · {i===0?"Current":"Completed"}</option>)}
+       </select>
        {canCreate&&<button className="btn-primary" type="button" onClick={()=>setCreating(x=>!x)} aria-expanded={creating}>
         <Plus className="h-4 w-4"/>{creating?"Hide lead form":"Add lead"}</button>}
        {canBulk&&<button className="btn-secondary" type="button" disabled={busy} onClick={()=>void download()}><Download className="h-4 w-4"/>Export</button>}
        <button className="btn-secondary" type="button" onClick={()=>void load()}><RefreshCw className="h-4 w-4"/>Refresh</button>
-     </div>}/>
-   <section aria-label="Lead business cycle" className="aw-crm-cycle-bar">
-     <button type="button" className={cycleChoice==="total"?"btn-primary":"btn-secondary"} aria-pressed={cycleChoice==="total"} disabled={busy} onClick={()=>{if(cycleChoice!=="total")changeCycle("total");}}>Total</button>
-     <label className="aw-crm-cycle-select"><span>Business cycle</span><select className="field" aria-label="Lead cycle" value={cycleChoice==="total"?"total":cycleChoice==="current"?(cycles[0]?.key??"total"):cycleChoice} disabled={busy} onChange={e=>changeCycle(e.target.value===cycles[0]?.key?"current":e.target.value)}>
-       <option value="total">All cycles</option>{cycles.map((c,i)=><option key={c.key} value={c.key}>{cycleLabel(c.key)} · {i===0?"Current":"Completed"}</option>)}
-     </select></label>
-     <span className="aw-crm-cycle-context">{cycleKey?"Live statuses · acquired in selected cycle":"All recorded leads, including legacy records"}</span>
-   </section>
-   {metrics&&<section aria-label="CRM pipeline summary" className="aw-crm-quick-metrics grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-6">
+     </section>}/>
+   <SalesWorkspaceNav/>
+   {metrics&&<section aria-label="CRM overview metrics" className="aw-crm-quick-metrics grid grid-cols-2 gap-3 sm:grid-cols-4">
+      {([{label:"Total leads",value:metrics.total,filter:"",Icon:Users,tone:"#5a9eff"},
+        {label:"Follow-ups",value:metrics.followUp,filter:"FOLLOW_UP",Icon:Clock3,tone:"#f5b555"},
+        {label:"Converted",value:metrics.converted,filter:null,Icon:Check,tone:"#49d7a8"},
+        {label:"Conversion rate",value:metrics.conversionRatePercent+"%",filter:null,Icon:TrendingUp,tone:"#51c9d7"}] as const).map(({label,value,filter,Icon,tone})=>{
+        const content=<><span className="aw-reference-kpi-icon" style={{"--kpi-tone":tone} as React.CSSProperties}><Icon size={19} aria-hidden="true"/></span><div className="aw-reference-kpi-copy"><p>{label}</p><p className="mt-1">{value}</p></div></>;
+        return filter===null?<div className="aw-v3-pipeline-metric" key={label}>{content}</div>:<button className="aw-v3-pipeline-metric" type="button" key={label} aria-pressed={stage===filter} onClick={()=>{setStage(filter);setTotalLeads(null);setCursor(null);setHistory([]);}}>{content}</button>;
+      })}
+   </section>}
+   {metrics&&analytics?.key===cycleKey&&<LeadOverviewCharts data={analytics.data}/>}
+   {metrics&&<details className="aw-reference-stage-details"><summary>All pipeline stages & filters</summary><section aria-label="CRM pipeline summary" className="aw-reference-stage-grid grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-6">
      {([["Total leads",metrics.total,""],["Approved clients",metrics.approved,"APPROVED"],["Expired clients",metrics.expired??0,"EXPIRED"],["PENDING",metrics.pending,"PENDING"],["CALL NOT PICKING",metrics.callNotPicking??0,"CALL_NOT_PICKING"],["CALL BUSY",metrics.callBusy??0,"CALL_BUSY"],
        ["YET TO CALL",metrics.yetToCall,"YET_TO_CALL"],["FOLLOW UP",metrics.followUp,"FOLLOW_UP"],
        ["MEETING PROCESS",metrics.meetingProcess,"MEETING_PROCESS"],["DECISION PENDING",metrics.decisionPending,"DECISION_PENDING"],
@@ -327,13 +346,13 @@ export default function LeadsPage(){
          <p className="text-xs text-slate-500">{label}</p>
          <p className="mt-1 text-xl font-semibold">{value}</p>
        </button>)}
-   </section>}
+   </section></details>}
    {!loading&&<div className="aw-module-meta"><span className="aw-module-pill">Leads pipeline</span><span className="aw-module-count">{items.length} on this page</span><span className="aw-module-pill aw-module-pill-muted">{stage?stageLabel(stage as Stage):"ALL STAGES"}</span></div>}
    {error&&<Notice kind="error">{error}</Notice>}
    {message&&<Notice kind="success">{message}</Notice>}
    <div className="aw-directory-layout">
      <div className="space-y-5">
-       <Card title="Lead register" description="Select a row to edit details. Use the call and map icons for quick actions; notes and scheduled dates stay visible.">
+       <Card title="Lead register">
          <div className="aw-lead-toolbar">
            <input aria-label="Search leads" className="field min-w-[175px] flex-1" value={search}
              onChange={e=>{setSearch(e.target.value);setTotalLeads(null);setCursor(null);setHistory([]);}} placeholder="Search name, business or phone"/>
@@ -369,10 +388,10 @@ export default function LeadsPage(){
               ref={node=>{if(node)node.indeterminate=items.some(lead=>checkedLeads[lead.id]!==undefined)&&!items.every(lead=>checkedLeads[lead.id]!==undefined);}}
               onChange={e=>{const checked=e.target.checked;setCheckedLeads(previous=>{
                 const next={...previous};for(const lead of items){if(checked&&Object.keys(next).length<100)next[lead.id]=lead.version;else if(!checked)delete next[lead.id];}return next;
-              });}}/></th>}<th>Call</th><th>Contact name</th><th>Business name</th><th>Business type</th><th>Source</th><th>Stage</th><th>Date added</th><th>Location</th><th>Meeting / status notes</th></tr></thead>
+              });}}/></th>}<th>Business name</th><th>Source</th><th>Owner</th><th>Next contact</th><th>Stage</th><th>Call</th><th>Contact name</th><th>Business type</th><th>Date added</th><th>Location</th><th>Meeting / status notes</th></tr></thead>
            <tbody>{loading&&!items.length?
              Array.from({length:5},(_,i)=><tr key={"loading-"+i} aria-hidden="true" className="aw-lead-loading-row">
-               {Array.from({length:canDelete?10:9},(_,j)=><td key={j}><div className="aw-lead-skeleton"/></td>)}
+               {Array.from({length:canDelete?12:11},(_,j)=><td key={j}><div className="aw-lead-skeleton"/></td>)}
              </tr>):sorted.map(l=><tr key={l.id} tabIndex={0}
              aria-label={"Open lead "+(l.contactName||l.businessName)}
              className={"aw-lead-clickable"+(selected?.id===l.id?" aw-register-selected":"")}
@@ -382,11 +401,14 @@ export default function LeadsPage(){
              {canDelete&&<td onClick={e=>e.stopPropagation()}><input type="checkbox" aria-label={"Select lead "+(l.contactName||l.businessName)}
                checked={checkedLeads[l.id]!==undefined} disabled={busy||loading||(selectedCount>=100&&checkedLeads[l.id]===undefined)}
                onChange={e=>selectLead(l,e.target.checked)}/></td>}
+             <td><span className="aw-reference-business"><span className="aw-reference-lead-avatar" aria-hidden="true">{l.businessName.startsWith("Lead ")?"—":l.businessName.trim().split(/\s+/).slice(0,2).map(w=>w[0]).join("").toUpperCase()}</span><span className="aw-crm-business-temperature"><span className="aw-crm-temperature-dot" data-temperature={l.temperature??"UNCLASSIFIED"} role="img" aria-label={"Lead temperature: "+temperatureLabels[l.temperature??"UNCLASSIFIED"]} title={temperatureLabels[l.temperature??"UNCLASSIFIED"]}/>{l.businessName.startsWith("Lead ")?"Business pending":l.businessName}</span></span></td>
+             <td>{sourceLabel(l.source)}</td><td>{l.assignee?.displayName??"Unassigned"}</td>
+             <td>{l.status==="MEETING_PROCESS"&&l.meetingAt?fmt(l.meetingAt):l.status==="FOLLOW_UP"&&l.nextFollowUpAt?new Date(l.nextFollowUpAt.slice(0,10)+"T12:00:00Z").toLocaleDateString("en-IN",{timeZone:"UTC",dateStyle:"medium"}):"—"}</td>
+             <td><StatusBadge status={l.status} rectangular uppercase/></td>
              <td className="aw-crm-phone-cell">{l.phone?<a href={callHref(l.phone)} className="aw-lead-action" aria-label={"Call "+l.phone}
                title={"Call "+l.phone} onClick={e=>e.stopPropagation()}>
                <PhoneCall size={17} aria-hidden="true"/></a>:<span title="No phone number">—</span>}</td>
-             <td>{l.contactName||"Name pending"}</td><td><span className="aw-crm-business-temperature"><span className="aw-crm-temperature-dot" data-temperature={l.temperature??"UNCLASSIFIED"} role="img" aria-label={"Lead temperature: "+temperatureLabels[l.temperature??"UNCLASSIFIED"]} title={temperatureLabels[l.temperature??"UNCLASSIFIED"]}/>{l.businessName.startsWith("Lead ")?"Business pending":l.businessName}</span></td>
-             <td>{l.businessType||"Not recorded"}</td><td>{sourceLabel(l.source)}</td><td><StatusBadge status={l.status} rectangular uppercase/></td>
+             <td>{l.contactName||"Name pending"}</td><td>{l.businessType||"Not recorded"}</td>
              <td><time dateTime={l.createdAt} title="Automatically recorded when this lead was created">{fmt(l.createdAt)}</time></td>
              <td className="aw-crm-location-cell">{l.googleMapsUrl?<a href={l.googleMapsUrl} target="_blank" rel="noopener noreferrer"
                className="aw-lead-action" aria-label={"Open Google Maps for "+(l.contactName||l.businessName)}
@@ -554,5 +576,43 @@ export default function LeadsPage(){
      <div className="aw-v3-chart-links"><Link href="/app/follow-ups">Follow-ups</Link><Link href="/app/meetings">Meetings</Link><Link href="/app/clients">Clients</Link></div>
     </section>
    </div>}
+ </div>;
+}
+
+function LeadOverviewCharts({data}:{data:LeadOverviewAnalytics}){
+ const observed=data.trends.daily;
+ const dates=new Map(observed.map(day=>[day.name,day.count]));
+ const days=observed.length?Array.from({length:Math.round((Date.parse(observed[observed.length-1].name)-Date.parse(observed[0].name))/86400000)+1},(_,i)=>{
+   const name=new Date(Date.parse(observed[0].name)+i*86400000).toISOString().slice(0,10);
+   return {name,count:dates.get(name)??0};
+ }):[];
+ let sum=0;
+ const rows=days.map(day=>({name:day.name,count:sum+=day.count}));
+ const max=Math.max(1,sum),width=600,height=148,px=14,py=13;
+ const pts=rows.map((r,i)=>[px+i/Math.max(1,rows.length-1)*(width-2*px),height-py-r.count/max*(height-2*py)]);
+ const line=pts.map(([x,y])=>x+","+y).join(" ");
+ const area=pts.length?px+","+(height-py)+" "+line+" "+pts[pts.length-1][0]+","+(height-py):"";
+ const colours=["#5a9eff","#f5b555","#51c9d7","#a68af9"];
+ const total=data.sources.reduce((a,b)=>a+b.total,0);
+ let run=0;
+ const stops=data.sources.map((source,i)=>{const before=run;run+=total?source.total/total*100:0;return colours[i%colours.length]+" "+before+"% "+run+"%";});
+ const code=(name:string)=>name==="META_LEADS"?"Meta Leads":name==="COLD_CALL"?"Cold calls":name==="REFERRAL"?"Referrals":name.replaceAll("_"," ");
+ const fmtDay=(name:string)=>new Date(name+"T00:00:00Z").toLocaleDateString("en-IN",{day:"numeric",month:"short",timeZone:"UTC"});
+ return <div className="aw-reference-lead-grid">
+  <section className="aw-v3-chart-card">
+   <div className="aw-v3-chart-heading"><div><h2>Lead acquisition</h2><p>Cumulative leads acquired · Selected cycle</p></div></div>
+   {rows.length?<><svg className="aw-reference-chart-svg" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`Cumulative lead acquisition: ${sum} leads across ${rows.length} days`}>
+    <defs><linearGradient id="reference-lead-area" x1="0" x2="0" y1="0" y2="1"><stop stopColor="#49d7a8" stopOpacity=".35"/><stop offset="1" stopColor="#49d7a8" stopOpacity=".02"/></linearGradient></defs>
+    {[0,.5,1].map(n=><line key={n} x1={px} x2={width-px} y1={height-py-(height-2*py)*n} y2={height-py-(height-2*py)*n} stroke="var(--ui-grid)" strokeDasharray="3 5"/>)}
+    <polygon points={area} fill="url(#reference-lead-area)"/><polyline points={line} fill="none" stroke="#49d7a8" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
+    {pts.map(([x,y],i)=><circle key={rows[i].name} cx={x} cy={y} r={i===pts.length-1?4:2} fill="#49d7a8"><title>{rows[i].name}: {rows[i].count} total</title></circle>)}
+   </svg><div className="aw-reference-axis">{[0,Math.floor((rows.length-1)/2),rows.length-1].filter((v,i,a)=>a.indexOf(v)===i).map(i=><span key={i}>{fmtDay(rows[i].name)}</span>)}</div></>:<p className="aw-lead-empty">No leads recorded in this cycle.</p>}
+  </section>
+  <section className="aw-v3-chart-card">
+   <div className="aw-v3-chart-heading"><div><h2>Lead sources</h2><p>Acquisition channels · Selected cycle</p></div></div>
+   <div className="aw-reference-donut-layout"><div className="aw-reference-ring" style={{background:total?`conic-gradient(${stops.join(",")})`:"var(--ui-track)"}} role="img" aria-label={`${total} leads by source`}><strong>{total}</strong></div>
+    <div className="aw-reference-legend">{data.sources.map((source,i)=><div key={source.name}><i style={{background:colours[i%colours.length]}}/><span>{code(source.name)}</span><b>{source.total}</b></div>)}</div>
+   </div>
+  </section>
  </div>;
 }

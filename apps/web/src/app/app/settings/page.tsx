@@ -1,4 +1,5 @@
 "use client";
+import {AdminWorkspaceNav} from "@/components/admin-workspace-nav";
 import {useCallback,useEffect,useState,type FormEvent} from "react";
 import Link from "next/link";
 import {usePathname} from "next/navigation";
@@ -67,11 +68,13 @@ export default function CompanySettingsPage(){
  </nav>;
  if(!canManage)return <div className="aw-v6-settings-page space-y-5" data-aw-module="settings">
   <PageHeader eyebrow="Administration" title="Settings" description="Available administration areas depend on your existing permissions."/>
+  <AdminWorkspaceNav/>
   {sections.length?hub:<Notice kind="error">Settings access is restricted to authorized roles.</Notice>}
  </div>;
  return <div className="aw-v6-settings-page space-y-6" data-aw-module="settings">
   <PageHeader eyebrow="Administration" title="Settings"
    description="Company settings, team, founders and integrations are grouped here."/>
+  <AdminWorkspaceNav/>
   {hub}
   {settings&&<section className="aw-v6-settings-summary" aria-label="Configuration summary">
     <div><span>Organization</span><strong>{settings.organization.name}</strong></div>

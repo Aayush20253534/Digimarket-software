@@ -1,5 +1,6 @@
 "use client";
 
+import {AdminWorkspaceNav} from "@/components/admin-workspace-nav";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/components/auth-provider";
@@ -44,6 +45,7 @@ export default function ChatGptIntegrationPage() {
   return <div className="aw-v6-integrations-page space-y-6" data-aw-module="integrations">
     <PageHeader eyebrow="Settings / Integrations" title="ChatGPT CRM"
       description="Review per-founder access, permissions, last use and connection revocation." />
+    <AdminWorkspaceNav/>
     {!authorized && <Notice kind="error">This page is restricted to founders and administrators.</Notice>}
     {authorized && <>
       {error && <Notice kind="error">{error}</Notice>}

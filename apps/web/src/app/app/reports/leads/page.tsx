@@ -59,8 +59,8 @@ function Trend({rows}: {rows:Count[]}){
     <line x1={padX} y1={height-padY-t*(height-2*padY)} x2={width-padX} y2={height-padY-t*(height-2*padY)} stroke="var(--ui-grid)" strokeDasharray="3 5"/>
     <text x={4} y={height-padY-t*(height-2*padY)+4} fill="var(--ui-muted)" fontSize={10}>{Math.round(maximum*t)}</text>
    </g>)}
-   {points.length>1&&<polyline points={points.map(p=>p.x+","+p.y).join(" ")} fill="none" stroke="var(--ui-strong)" strokeWidth={3} strokeLinejoin="round" strokeLinecap="round"/>}
-   {points.map((p,i)=><circle key={i} cx={p.x} cy={p.y} r={4} fill="var(--ui-strong)" stroke="var(--ui-canvas)" strokeWidth={2}>
+   {points.length>1&&<><defs><linearGradient id="report-lead-fill" x1="0" x2="0" y1="0" y2="1"><stop stopColor="var(--aw-chart-2)" stopOpacity=".3"/><stop offset="1" stopColor="var(--aw-chart-2)" stopOpacity=".02"/></linearGradient></defs><polygon points={points[0].x+","+(height-padY)+" "+points.map(p=>p.x+","+p.y).join(" ")+" "+points[points.length-1].x+","+(height-padY)} fill="url(#report-lead-fill)"/><polyline points={points.map(p=>p.x+","+p.y).join(" ")} fill="none" stroke="var(--aw-chart-2)" strokeWidth={3} strokeLinejoin="round" strokeLinecap="round"/></>}
+   {points.map((p,i)=><circle key={i} cx={p.x} cy={p.y} r={4} fill="var(--aw-chart-2)" stroke="var(--ui-canvas)" strokeWidth={2}>
     <title>{rows[i].name+": "+count(rows[i].count)+" leads"}</title>
    </circle>)}
   </svg>

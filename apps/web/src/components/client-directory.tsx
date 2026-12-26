@@ -55,7 +55,6 @@ export function ClientDirectory({section}:{section:"current"|"expired"}){
  if(!session)return <Spinner label="Checking client access…"/>;
  if(!canRead)return <div className="aw-client-directory"><h1>Clients access denied</h1><p>Your account cannot view client records.</p></div>;
  return <div data-aw-module="clients" className="aw-client-directory aw-client-directory-v2 aw-module-root space-y-5">
-  <SalesWorkspaceNav/>
   <PageHeader eyebrow="CLIENT RELATIONSHIPS" title={section==="expired"?"Past Clients":"Clients"}
     description={section==="expired"?"Ended and expired client agreements. Their records remain available and are excluded from projected income.":"All acquisition cycles · Manage agreements, retention and service delivery."}
     actions={<div className="flex gap-2 flex-wrap"><Link href="/app/leads" className="aw-client-btn">View leads</Link>
@@ -64,6 +63,7 @@ export function ClientDirectory({section}:{section:"current"|"expired"}){
     {!session.identity.roles.some(role=>role==="ADMIN"||role==="SUPER_ADMIN")&&session.identity.permissions.includes("assets.read")&&
      <Link href="/app/clients/assets" className="aw-client-btn">Files & Assets</Link>}
     <button className="aw-client-btn" onClick={()=>void load(true)}><RefreshCw size={16}/>Refresh</button></div>}/>
+  <SalesWorkspaceNav/>
   <nav className="flex flex-wrap gap-3" aria-label="Client sections">
    <Link className={scope==="current"?"aw-client-primary":"aw-client-btn"} href="/app/clients" aria-current={scope==="current"?"page":undefined} onClick={()=>{setScope("current");setFilter("");setExpiring(false);setCursor(null);setHistory([]);}}>Clients</Link>
    <Link className={scope==="expired"?"aw-client-primary":"aw-client-btn"} href="/app/clients/expired" aria-current={scope==="expired"?"page":undefined}>Past Clients</Link>

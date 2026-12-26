@@ -32,6 +32,7 @@
 @import "../styles/aw-reports-centre.css";
 @import "../styles/aw-documents-centre.css";
 @import "../styles/aw-finance-centre.css";
+@import "../styles/aw-reference-design.css";
 
 :root {
   color-scheme: light;

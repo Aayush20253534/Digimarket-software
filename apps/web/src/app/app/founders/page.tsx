@@ -1,5 +1,6 @@
 "use client";
 
+import {AdminWorkspaceNav} from "@/components/admin-workspace-nav";
 import {useCallback,useEffect,useState,type FormEvent} from "react";
 import Link from "next/link";
 import {useAuth} from "@/components/auth-provider";
@@ -54,6 +55,7 @@ export default function FoundersPage(){
  return <div className="aw-v6-founders-page space-y-6" data-aw-module="founders">
   <PageHeader eyebrow="People & leadership" title="Founders & responsibilities"
    description="Define who owns marketing, delivery and business operations. These descriptions are separate from account roles and access permissions."/>
+    <AdminWorkspaceNav/>
   {error&&<Notice kind="error">{error}</Notice>}
   {success&&<Notice kind="success">{success}</Notice>}
   <Card title="Leadership directory" description="Visible roles describe accountability, not system authorization.">

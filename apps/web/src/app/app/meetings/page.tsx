@@ -114,8 +114,8 @@ export default function MeetingsPage(){
  const monthData=monthDays(month),active=mode!=="history";
  if(!session)return <p role="status" className="aw-meetings-loading">Checking meeting access…</p>;
  return <div className="aw-meetings-page aw-followups-v2 aw-meetings-v2" data-testid="meetings-page">
-   <SalesWorkspaceNav/>
    <header className="aw-meetings-header"><div><p className="aw-eyebrow">LEADS CRM / SCHEDULE</p><h1 className="aw-meetings-title"><CalendarDays size={26}/>Meetings</h1><p className="aw-meetings-description">All acquisition cycles · Schedule and record outcomes · Indian Standard Time</p></div><button type="button" className="aw-meetings-refresh" aria-label="Refresh meetings" onClick={()=>void load()} disabled={loading||!canRead}><RefreshCw size={16}/>Refresh</button></header>
+   <SalesWorkspaceNav/>
    {!canRead?<AWNotice tone="error">You do not have permission to view leads.</AWNotice>:<>
    {active&&<section className="aw-followup-metrics" aria-label="Meeting status across all cycles">{(["all","overdue","today","upcoming"] as const).map(key=><button type="button" key={key} className="aw-followup-metric" data-bucket={key} aria-pressed={bucket===key&&!from&&!to} onClick={()=>choose(key)}><span>{bucketLabels[key]}</span><strong>{loading?"…":summary?.[key]??"—"}</strong></button>)}</section>}
    <div className="aw-followup-tools">

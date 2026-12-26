@@ -114,7 +114,7 @@ test("admin policy, founder operations, note persistence, Drive, and employee pe
   await expect(page.getByRole("navigation",{name:"Workspace navigation"}).getByRole("link",{name:"My notes"})).toHaveCount(0);
   await expect(page.getByRole("button",{name:"Account menu"})).toBeVisible();
   await visitWorkspace(page,"/app/leads");
-  await expect(page.getByRole("heading",{name:"Leads CRM"})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Leads overview"})).toBeVisible();
   await expect(page.getByRole("navigation",{name:"Sales workspace sections"})).toBeVisible();
   await expect(page.getByRole("navigation",{name:"Sales workspace sections"}).getByRole("link",{name:"Leads"}))
    .toHaveAttribute("aria-current","page");
@@ -123,6 +123,7 @@ test("admin policy, founder operations, note persistence, Drive, and employee pe
   await expect(page.locator(".aw-module-pill").first()).toHaveCSS("border-radius",panelRadius);
   // Component radius is already checked above; do not require a legacy Tailwind class.
   await expect(page.getByRole("button",{name:"Add lead"})).toHaveCount(0);
+  await page.getByText("All pipeline stages & filters",{exact:true}).click();
   const statusMetrics=page.getByRole("region",{name:"CRM pipeline summary"});
   await expect(statusMetrics).toBeVisible();
   await expect(statusMetrics.getByText("YET TO CALL",{exact:true})).toBeVisible();
@@ -278,7 +279,7 @@ test("admin policy, founder operations, note persistence, Drive, and employee pe
   expect(desktopZoom,"Comfortable desktop workspace must render at 100% scale").toBe(1);
   const pageBackground=await page.evaluate(()=>getComputedStyle(document.body).backgroundColor);
   expect(pageBackground,"Reports must preserve an explicit dark document background")
-    .toBe("rgb(22, 13, 36)");
+    .toBe("rgb(14, 17, 25)");
   const desktopBounds=await page.evaluate(()=>({
     doc:document.documentElement.scrollWidth,
     client:document.documentElement.clientWidth,
@@ -585,7 +586,7 @@ test("admin policy, founder operations, note persistence, Drive, and employee pe
   if(await page.getByRole("button",{name:"Switch to dark theme"}).count()){
    await page.getByRole("button",{name:"Switch to dark theme"}).click();
   }
-  await expect(page.locator(".aw-chat-directory")).toHaveCSS("background-color","rgb(33, 22, 48)");
+  await expect(page.locator(".aw-chat-directory")).toHaveCSS("background-color","rgb(23, 27, 37)");
   await page.getByRole("button",{name:"Switch to light theme"}).click();
   await expect(page.locator(".aw-chat-directory")).toHaveCSS("background-color","rgb(255, 255, 255)");
   await page.getByRole("button",{name:"Switch to dark theme"}).click();
@@ -848,8 +849,8 @@ test("admin policy, founder operations, note persistence, Drive, and employee pe
   const followUpBadge=page.getByRole("table",{name:"Leads directory"})
     .locator("tbody tr").filter({has:page.locator(".aw-lead-action")}).locator(".aw-status-badge");
   await expect(followUpBadge).toHaveText("FOLLOW UP");
-  await expect(followUpBadge).toHaveCSS("background-color","rgb(20, 49, 38)");
-  await expect(followUpBadge).toHaveCSS("color","rgb(134, 239, 172)");
+  await expect(followUpBadge).toHaveCSS("background-color","rgb(57, 45, 28)");
+  await expect(followUpBadge).toHaveCSS("color","rgb(247, 193, 108)");
   // The dedicated sidebar register always lists scheduled leads by follow-up date.
   const scheduledResponse=page.waitForResponse(res=>res.url().includes("/api/v1/leads/follow-ups?"));
   await page.getByRole("navigation",{name:"Workspace navigation"}).getByRole("link",{name:"Follow-ups"}).click();
@@ -893,7 +894,7 @@ test("admin policy, founder operations, note persistence, Drive, and employee pe
   const dueCard=page.getByTestId("today-lead-followups");
   await expect(dueCard).toBeVisible();
   await expect(dueCard.getByText("Lead 9876543210")).toBeVisible();
-  await expect(dueCard.locator(".aw-today-followup-card")).toHaveCSS("color","rgb(245, 245, 245)");
+  await expect(dueCard.locator(".aw-today-followup-card")).toHaveCSS("color","rgb(243, 244, 248)");
   await visitWorkspace(page,"/app/leads");
   await expect(page.getByRole("table",{name:"Leads directory"})).toHaveAttribute("aria-busy","false");
   await page.getByRole("table",{name:"Leads directory"}).locator("tbody tr").first().click();
@@ -908,7 +909,7 @@ test("admin policy, founder operations, note persistence, Drive, and employee pe
   const rejectedBadge=page.getByRole("table",{name:"Leads directory"})
     .locator("tbody tr").filter({has:page.locator(".aw-lead-action")}).locator(".aw-status-rejected");
   await expect(rejectedBadge).toHaveText("REJECTED");
-  await expect(rejectedBadge).toHaveCSS("background-color","rgb(59, 29, 37)");
+  await expect(rejectedBadge).toHaveCSS("background-color","rgb(57, 38, 48)");
   await page.getByLabel("Contact name",{exact:true}).fill("CI Contact");
   await page.getByLabel("Business name",{exact:true}).fill("Founder CI Lead");
   await page.getByLabel("Business type",{exact:true}).fill("Retail");
@@ -996,8 +997,8 @@ test("admin policy, founder operations, note persistence, Drive, and employee pe
   const decisionBadge=page.getByRole("table",{name:"Leads directory"})
     .locator("tbody tr").filter({has:page.locator(".aw-lead-action")}).locator(".aw-status-decision-pending");
   await expect(decisionBadge).toHaveText("DECISION PENDING");
-  await expect(decisionBadge).toHaveCSS("background-color","rgb(54, 43, 23)");
-  await expect(decisionBadge).toHaveCSS("color","rgb(252, 211, 77)");
+  await expect(decisionBadge).toHaveCSS("background-color","rgb(57, 45, 28)");
+  await expect(decisionBadge).toHaveCSS("color","rgb(247, 193, 108)");
   await page.getByLabel("Filter by stage").selectOption("DECISION_PENDING");
   await expect(page.getByRole("table",{name:"Leads directory"}).getByText("DECISION PENDING")).toBeVisible();
   await page.getByLabel("Filter by stage").selectOption("");
@@ -1006,8 +1007,8 @@ test("admin policy, founder operations, note persistence, Drive, and employee pe
   await page.getByRole("button",{name:"Save details and stage"}).click();
   const agreementBadge=page.getByRole("table",{name:"Leads directory"}).locator("tbody tr").filter({has:page.locator(".aw-lead-action")}).locator(".aw-status-agreement-pending");
   await expect(agreementBadge).toHaveText("AGREEMENT PENDING");
-  await expect(agreementBadge).toHaveCSS("background-color","rgb(18, 54, 47)");
-  await expect(agreementBadge).toHaveCSS("color","rgb(110, 231, 183)");
+  await expect(agreementBadge).toHaveCSS("background-color","rgb(27, 56, 49)");
+  await expect(agreementBadge).toHaveCSS("color","rgb(99, 219, 181)");
   await page.getByLabel("Filter by stage").selectOption("AGREEMENT_PENDING");
   await expect(page.getByRole("table",{name:"Leads directory"}).getByText("AGREEMENT PENDING")).toBeVisible();
   await page.getByLabel("Filter by stage").selectOption("");
@@ -1056,9 +1057,10 @@ test("admin policy, founder operations, note persistence, Drive, and employee pe
   // Confirm the frontend gateway supports metrics and hard-deletion, and that
   // deleting an approved lead never removes its linked client.
   await visitWorkspace(page,"/app/leads");
+  await page.getByText("All pipeline stages & filters",{exact:true}).click();
   await expect(page.getByRole("region",{name:"CRM pipeline summary"})).toBeVisible();
   await expect(page.getByRole("region",{name:"CRM pipeline summary"}).getByText("FOLLOW UP",{exact:true})).toBeVisible();
-  await expect(page.getByText("Conversion rate",{exact:true})).toHaveCount(0);
+  await expect(page.getByRole("region",{name:"CRM overview metrics"}).getByText("Conversion rate",{exact:true})).toBeVisible();
   const reopenLeadRow=page.getByRole("table",{name:"Leads directory"}).getByRole("row").filter({hasText:"Founder CI Lead"});
   await reopenLeadRow.click();
   await expect(page.getByRole("heading",{name:"Lead: Founder CI Lead"})).toBeVisible();
@@ -1144,10 +1146,10 @@ test("admin policy, founder operations, note persistence, Drive, and employee pe
     });
   });
   expect(taskCardStyles).toEqual([
-    {background:"rgb(33, 22, 48)",text:"rgb(245, 245, 245)",status:"rgb(252, 211, 77)"},
-    {background:"rgb(33, 22, 48)",text:"rgb(245, 245, 245)",status:"rgb(147, 197, 253)"},
-    {background:"rgb(33, 22, 48)",text:"rgb(245, 245, 245)",status:"rgb(134, 239, 172)"},
-    {background:"rgb(33, 22, 48)",text:"rgb(245, 245, 245)",status:"rgb(253, 164, 175)"},
+    {background:"rgb(23, 27, 37)",text:"rgb(243, 244, 248)",status:"rgb(252, 211, 77)"},
+    {background:"rgb(23, 27, 37)",text:"rgb(243, 244, 248)",status:"rgb(147, 197, 253)"},
+    {background:"rgb(23, 27, 37)",text:"rgb(243, 244, 248)",status:"rgb(134, 239, 172)"},
+    {background:"rgb(23, 27, 37)",text:"rgb(243, 244, 248)",status:"rgb(253, 164, 175)"},
   ]);
   }
   await visitWorkspace(page,"/app/dashboard");

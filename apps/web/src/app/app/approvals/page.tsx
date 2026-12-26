@@ -1,5 +1,6 @@
 "use client";
 
+import {AdminWorkspaceNav} from "@/components/admin-workspace-nav";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Check, Clock3, RefreshCw, ShieldCheck, X, Search } from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
@@ -144,6 +145,7 @@ export default function ApprovalsPage() {
     <PageHeader eyebrow="Operations" title="Approval workflows"
       description="Submit requests, review pending decisions and inspect recorded outcomes. Approving a finance request posts its associated financial entry."
       actions={<button className="btn-secondary" onClick={()=>void reload()} disabled={loading||busy}><RefreshCw className="h-4 w-4"/>Refresh</button>}/>
+    <AdminWorkspaceNav/>
     <section className="aw-v4-approval-summary" aria-label="Approval counts in current view">
      {([["In this view",approvalCounts.total],["Pending",approvalCounts.pending],
       ["Approved",approvalCounts.approved],["Rejected",approvalCounts.rejected],

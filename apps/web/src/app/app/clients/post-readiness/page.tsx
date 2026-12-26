@@ -42,13 +42,13 @@ export default function PostReadinessPage(){
  if(!session)return <Spinner label="Checking client access…"/>;
  if(!canRead)return <p role="alert">Client access denied.</p>;
  return <div className="aw-client-workspace space-y-5" data-aw-module="clients-post-readiness">
-  <SalesWorkspaceNav/>
   <PageHeader eyebrow="CLIENT CONTENT PIPELINE" title="Weekly post readiness"
    description="Choose a client and work cycle, then switch between Regular posts and Festival posts to track ready stock, deliveries, and carry-forward separately."
    actions={<div className="flex gap-2 flex-wrap">
     <Link className="aw-client-btn" href="/app/clients"><ArrowLeft size={16}/>Clients</Link>
     <button type="button" className="aw-client-btn" disabled={loading} onClick={()=>void load()}><RefreshCw size={16}/>Refresh clients</button>
    </div>}/>
+  <SalesWorkspaceNav/>
   {error&&<p role="alert" className="aw-client-alert">{error}</p>}
   <section className="aw-client-panel">
    <div className="aw-client-panel-heading"><div><h2>Select client</h2>

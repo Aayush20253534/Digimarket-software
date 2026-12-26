@@ -127,7 +127,7 @@ test("Phase 0 capture: existing admin navigation, two themes, and responsive sur
  async function settledLeadWorkspace(){
    await expect(workspace).toBeVisible({timeout:30000});
    await expect(register).toHaveAttribute("aria-busy","false",{timeout:30000});
-   await expect(page.getByRole("region",{name:"CRM pipeline summary"})).toBeVisible({timeout:30000});
+   await expect(page.getByRole("region",{name:"CRM overview metrics"})).toBeVisible({timeout:30000});
  }
  await settledLeadWorkspace();
  await page.evaluate(()=>localStorage.removeItem("aw-workspace-theme"));
@@ -140,8 +140,8 @@ test("Phase 0 capture: existing admin navigation, two themes, and responsive sur
    bodyBackground:getComputedStyle(document.body).backgroundColor,
    scrollbar:getComputedStyle(document.documentElement).scrollbarColor,
  }));
- expect(darkRoot.background).toBe("rgb(22, 13, 36)");
- expect(darkRoot.bodyBackground).toBe("rgb(22, 13, 36)");
+ expect(darkRoot.background).toBe("rgb(14, 17, 25)");
+ expect(darkRoot.bodyBackground).toBe("rgb(14, 17, 25)");
  expect(darkRoot.scrollbar).not.toBe("auto");
  const captures:Captured[]=[];
  // Verify the existing theme control and browser storage behavior without

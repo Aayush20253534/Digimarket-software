@@ -1,5 +1,6 @@
 "use client";
 
+import {AdminWorkspaceNav} from "@/components/admin-workspace-nav";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { KeyRound, Plus, RefreshCw, Search, Shield, UserRoundX, Users } from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
@@ -111,6 +112,7 @@ export default function TeamAccounts() {
       actions={canCreate && <button type="button" className="btn-primary" onClick={() => {
         setShowForm((current) => !current); setPassword(makeTemporaryPassword()); setError(""); setSuccess("");
       }}><Plus className="h-4 w-4" aria-hidden="true" />{showForm ? "Close form" : "New account"}</button>} />
+    <AdminWorkspaceNav/>
 
     {error && <Notice kind="error">{error}</Notice>}
     {success && <Notice kind="success">{success}</Notice>}

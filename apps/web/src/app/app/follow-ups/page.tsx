@@ -120,13 +120,13 @@ export default function FollowUpsPage(){
  const monthData=monthDays(month);
  if(!session)return <div role="status" className="aw-followups-loading">Checking follow-up access…</div>;
  return <div data-testid="follow-ups-page" className="aw-followups-page aw-followups-v2">
-   <SalesWorkspaceNav/>
    <header className="aw-followups-header">
      <div><p className="aw-eyebrow">LEADS CRM / SCHEDULE</p>
        <h1 className="aw-followups-title"><CalendarClock size={25} aria-hidden="true"/>Follow Ups</h1>
        <p className="aw-followups-description">All acquisition cycles · Scheduled by due date, then lead temperature.</p></div>
      <button type="button" className="aw-followups-refresh" onClick={()=>void load()} disabled={loading||!canRead} aria-label="Refresh follow-ups"><RefreshCw size={16} className={loading?"animate-spin":""} aria-hidden="true"/>Refresh</button>
    </header>
+   <SalesWorkspaceNav/>
    {!canRead&&<AWNotice tone="error">You do not have permission to view leads.</AWNotice>}
    {canRead&&<>
     <section className="aw-followup-metrics" aria-label="Follow-up status across all cycles">

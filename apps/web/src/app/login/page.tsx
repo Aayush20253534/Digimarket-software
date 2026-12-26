@@ -3,7 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, Eye, EyeOff, KeyRound, LockKeyhole, ShieldCheck, Sparkles, CheckCircle2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Eye, EyeOff, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
 import { AWButton, AWFormField, AWInput, AWNotice } from "@/components/aw-ui";
 import { BrandLogo } from "@/components/brand-logo";
@@ -84,35 +84,10 @@ export default function LoginPage() {
 
   return <main className="aw-theme aw-auth-compact flex min-h-[100svh] items-center justify-center overflow-x-clip bg-[#09070E]">
     <a href="#auth-form-heading" className="aw-skip-link">Skip to sign in</a>
-    <aside className="aw-auth-side hidden" aria-hidden="true">
-      <Link href="/" aria-label="Back to AmplifyWorld homepage" className="relative z-[2] self-start">
-        <BrandLogo tagline workspace />
+    <aside className="aw-auth-side aw-reference-visual" aria-label="AmplifyWorld growth artwork">
+      <Link href="/" aria-label="Back to AmplifyWorld homepage" className="aw-reference-home">
+        <span className="sr-only">AmplifyWorld</span>
       </Link>
-      <div className="relative z-[2] my-16 max-w-[520px]">
-        <span className="aw-auth-secure-chip"><Sparkles size={14} aria-hidden="true"/> THE WORKSPACE FOR EVERY GROWTH MOVE</span>
-        <h1 className="mt-7 text-[clamp(2.7rem,4vw,4.7rem)] font-extrabold leading-[1.08] tracking-[-.055em]">
-          Big ambitions.<br/><span className="aw-gradient-text">Better operations.</span>
-        </h1>
-        <p className="mt-6 max-w-[480px] text-base leading-8 text-[#C0B1D2]">
-          A connected home for the people, projects and decisions that move your agency forward.
-        </p>
-        <div className="mt-10 grid gap-3">
-          {[
-            ["Everything in sync", "Clients, campaigns, finance and delivery in one workspace."],
-            ["Purpose-built security", "Role checks, private accounts and administrator-managed access."],
-            ["Designed for focus", "Less busywork, clearer ownership and room to grow."],
-          ].map(([title, description])=><div key={title} className="flex gap-4 rounded-2xl border border-[#49305D] bg-[#211430]/80 p-4">
-            <div className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-[#734D91] bg-[#39204E] text-[#E2A1FF]">
-              <CheckCircle2 size={18} aria-hidden="true" />
-            </div>
-            <div><h2 className="text-sm font-semibold">{title}</h2><p className="mt-1 text-xs leading-6 text-[#B8A8C8]">{description}</p></div>
-          </div>)}
-        </div>
-      </div>
-      <div className="relative z-[2] flex items-center gap-2 text-xs text-[#A79ABB]">
-        <ShieldCheck size={15} aria-hidden="true" />
-        Private agency software · Authorized team members only
-      </div>
     </aside>
 
     <section className="aw-auth-compact-section relative flex w-full min-h-[100svh] flex-col items-center justify-center px-4 py-3 sm:px-8">
@@ -124,13 +99,8 @@ export default function LoginPage() {
         </div>
         <div className="aw-auth-form-panel">
           <div className="mb-3 flex items-center justify-between gap-4">
-            <div className="aw-auth-icon">
-              {step === "credentials" ? <LockKeyhole size={23} aria-hidden="true" />
-                : <KeyRound size={23} aria-hidden="true" />}
-            </div>
             <span className="aw-auth-secure-chip"><ShieldCheck size={14} aria-hidden="true"/> Secure access</span>
           </div>
-          <p className="aw-eyebrow mb-2">AMPLIFYWORLD WORKSPACE</p>
           <h2 id="auth-form-heading" className="aw-auth-heading" tabIndex={-1}>{stepTitle}</h2>
           <p className="aw-auth-message mt-2">{stepDescription}</p>
 
@@ -142,12 +112,12 @@ export default function LoginPage() {
           {step === "credentials" && <form onSubmit={submitCredentials} className="mt-4 space-y-3">
             <AWFormField id="login-id" label="Login ID">
               <AWInput id="login-id" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false}
-                required minLength={3} maxLength={80} value={loginId} onChange={(event) => setLoginId(event.target.value)} placeholder="your-login-id" />
+                required minLength={3} maxLength={80} value={loginId} onChange={(event) => setLoginId(event.target.value)} placeholder="Enter login ID" />
             </AWFormField>
             <AWFormField id="password" label="Password">
               <div className="relative">
                 <AWInput id="password" type={showPassword ? "text" : "password"} autoComplete="current-password" required
-                  className="pr-12" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter your password"/>
+                  className="pr-12" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter password"/>
                 <button type="button" className="absolute inset-y-1 right-1 grid w-10 place-items-center rounded-lg text-[#BCACCD] hover:bg-[#312040]"
                   aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword}
                   onClick={() => setShowPassword((value) => !value)}>
@@ -182,12 +152,10 @@ export default function LoginPage() {
           </button>}
           <div className="mt-4 border-t border-[#392747] pt-3">
             <p className="flex items-start gap-2 text-xs leading-6 text-[#A99BB9]">
-              <LockKeyhole size={15} className="mt-1 shrink-0" aria-hidden="true"/>
               No public registration. Contact your administrator for access.
             </p>
           </div>
         </div>
-        <p className="mt-3 text-center text-xs text-[#9182A5]">AmplifyWorld Workspace · Private by design</p>
       </div>
     </section>
   </main>;

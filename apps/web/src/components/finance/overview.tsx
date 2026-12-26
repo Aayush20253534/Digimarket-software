@@ -67,8 +67,8 @@ export function FinanceOverview(){
 
 // The same cards, server totals and destinations power the main dashboard
 // and historical cycle inspection. A single parent owns the selected dates.
-export function FinanceOverviewContent({w,refresh=0,cycleDetails=false}:{
-  w:ReturnType<typeof useFinanceWindow>;refresh?:number;cycleDetails?:boolean;
+export function FinanceOverviewContent({w,refresh=0,cycleDetails=false,afterSummary}:{
+  w:ReturnType<typeof useFinanceWindow>;refresh?:number;cycleDetails?:boolean;afterSummary?:React.ReactNode;
 }){
   const {session,request}=useAuth();
   const [totals, setTotals] = useState<Totals | null>(null),
@@ -273,9 +273,11 @@ export function FinanceOverviewContent({w,refresh=0,cycleDetails=false}:{
     <>
       {error && <Notice kind="error">{error}</Notice>}
       {!cycleDetails&&<p className="text-sm text-slate-400">Posted totals follow your work cycle. Balances carry forward; settlements do not change agency income or expense totals.</p>}
-      {!cycleDetails&&<div className="grid gap-3 sm:grid-cols-3" aria-label="Finance overview totals">
+      {!cycleDetails&&<div className="aw-reference-finance-kpis grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4" aria-label="Finance overview totals">
         {w.view==="mine"&&founder&&<PersonalNetAfterSettlements period={w.period}/>}
         {[
+          ["Posted income",totals?.postedIncome],
+          ["Posted total expenses",totalExpense?.postedTotalExpense],
           [w.view==="mine"?"Operating net (before settlements)":"Net operating money",
             w.view==="all"&&all
               ? totalExpense ? balance ? agencyOperatingMoney(balance.opening,totalExpense.postedIncome,totalExpense.postedTotalExpense) : null : undefined
@@ -294,6 +296,7 @@ export function FinanceOverviewContent({w,refresh=0,cycleDetails=false}:{
           </Card>
         ))}
       </div>}
+      {afterSummary}
       {!cycleDetails&&totalExpense?.breakdown&&<section className="fc-breakdown" aria-label="Expense classification"><h2>Expense classification</h2><p>Posted costs · salary counted once · settlements excluded</p><div className="fc-class-grid">{([["Operating expenses","OTHER"],["Agency-funded Meta Ads","SELF_ADS"],["Client-funded Meta Ads","CLIENT_ADS"],["Salary paid / funded","SALARY"]] as const).map(([label,key])=><Link key={key} href={"/app/finance/total-expenses?type="+key+"&"+w.query}><span>{label}</span><strong>{totalExpense.breakdown[key]===undefined?"Unavailable":money(totalExpense.breakdown[key])}</strong></Link>)}</div><p>Internal settlements are transfers, not company expenses. Client-funded ads remain separately classified.</p></section>}
       <nav className="grid grid-cols-2 gap-4 xl:grid-cols-3" aria-label={cycleDetails?"Cycle finance categories":"Finance categories"}>
         {cards.map(({ title, description, href, amount, metricLabel, metricDetail, icon: Icon }) => (

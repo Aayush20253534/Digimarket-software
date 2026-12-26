@@ -64,7 +64,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const root=document.documentElement;
   root.dataset.awTheme=theme;
   const meta=document.querySelector('meta[name="theme-color"]');
-  meta?.setAttribute("content",theme==="dark"?"#160D24":"#F6F6F7");
+  meta?.setAttribute("content",theme==="dark"?"#0e1119":"#F6F6F7");
   return()=>{
    if(root.dataset.awTheme===theme)delete root.dataset.awTheme;
    meta?.setAttribute("content","#0B0B0C");
@@ -189,7 +189,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
      </button>
      <div className="min-w-0">
       <p className="aw-work-breadcrumb">Workspace <ChevronRight size={12} aria-hidden="true"/>{current.group}</p>
-      <p className="aw-work-title truncate">{current.title}</p>
+      <p className="aw-work-title sr-only">{current.title}</p>
      </div>
     </div>
     <div className="aw-work-topactions">

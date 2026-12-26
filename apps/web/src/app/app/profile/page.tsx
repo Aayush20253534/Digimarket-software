@@ -1,5 +1,6 @@
 "use client";
 
+import {AdminWorkspaceNav} from "@/components/admin-workspace-nav";
 import { LockKeyhole, LogOut, Shield, UserRound } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -40,6 +41,7 @@ export default function ProfilePage() {
   const { user, identity } = session;
   return <div className="aw-v6-profile-page space-y-7" data-aw-module="profile">
     <PageHeader eyebrow="Account settings" title="My profile" description="Identity and granted permissions are obtained from the authenticated API." />
+    <AdminWorkspaceNav/>
     <div className="grid gap-5 xl:grid-cols-[1fr_1fr]">
       <Card title="Account details">
         <div className="aw-profile-photo-section mb-7 flex flex-wrap items-center gap-5"><div className="aw-profile-photo-frame">{avatar?<img src={avatar} alt="Profile photo" width={512} height={512} className="aw-profile-photo-large"/>:<UserRound aria-label="Profile photo placeholder" className="aw-profile-photo-placeholder"/>}</div>

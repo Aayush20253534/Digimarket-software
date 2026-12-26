@@ -1,0 +1,5 @@
+# CRM redesign (26 December 2026)
+
+The 39-screen approved PDF reference uses a graphite canvas, cool charcoal cards, purple actions, compact navigation, and semantic blue, amber, green and cyan charts. The new presentation layer is deliberately shared across the existing live routes rather than rendering static mockup screenshots. Navigation, permission checks, data mutations, client cycles, financial calculation and auth remain unchanged. The login uses the supplied artwork on the left and original real authentication controls on the right. The workspace still supports light appearance and mobile navigation.
+
+The Leads overview uses four real summary values from the existing scoped metrics endpoint; full stage filters are retained. The acquisition and channel plots use existing report data only when the account has report access and a specific acquisition cycle is selected. All-cycle and non-report-access views retain the existing live distribution panels without displaying invented trends. The original wide register retains every editing column, selection, sort, search, contact and location action. No screenshot sample values are seeded into the application.

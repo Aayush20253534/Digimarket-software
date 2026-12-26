@@ -25,6 +25,12 @@ async function mockWorkspace(page:Page,role="FOUNDER",cycleClosed=false,now="202
    const scoped=url.searchParams.get("cycle")==="2026-11"?[]:leads;
    data={items:scoped.slice(start,start+10),total:scoped.length,nextCursor:start+10<scoped.length?scoped[start+9].id:null};
   }else if(path==="/leads/metrics"){const n=url.searchParams.get("cycle")==="2026-11"?0:leads.length;data={total:n,pending:n,yetToCall:0,meetingProcess:0,decisionPending:0,agreementPending:0,followUp:0,approved:0,rejected:0,converted:0,callNotPicking:0,callBusy:0,conversionRatePercent:0};}
+  else if(path==="/reports/leads"){
+   const from=url.searchParams.get("from")??"";
+   const to=url.searchParams.get("to")??"";
+   const scoped=leads.filter(lead=>lead.createdAt.slice(0,10)>=from&&lead.createdAt.slice(0,10)<=to);
+   data={trends:{daily:scoped.length?[{name:"2026-11-10",count:scoped.length}]:[]},sources:[{name:"COLD_CALL",total:scoped.length}]};
+  }
   else if(path==="/leads/bulk-delete"){
    const rows=route.request().postDataJSON().leads as {id:string;version:number}[];
    deleted.push(rows.map(row=>row.id));leads=leads.filter(lead=>!rows.some(row=>row.id===lead.id));
@@ -489,4 +495,23 @@ test("meeting actions preserve the original lead, warn about overlaps and retain
  const history=page.getByRole("table",{name:"Meeting history register"});
  await expect(history.getByText("Client did not attend",{exact:true})).toHaveCount(2);
  await expect(history.getByText("Reschedule meeting")).toBeVisible();
+});
+
+test("reference overview uses real cohort chart data, retains stage controls and fits phones",async({page})=>{
+ await mockWorkspace(page);
+ await page.setViewportSize({width:1440,height:900});
+ await page.goto("/app/leads");
+ const overview=page.getByRole("region",{name:"CRM overview metrics"});
+ await expect(overview.getByText("Total leads",{exact:true})).toBeVisible();
+ await expect(overview.getByText("Conversion rate",{exact:true})).toBeVisible();
+ await expect(page.getByRole("heading",{name:"Lead acquisition",exact:true})).toBeVisible();
+ await expect(page.getByRole("img",{name:"20 leads by source"})).toBeVisible();
+ await expect(page.getByRole("region",{name:"CRM pipeline summary"})).toBeHidden();
+ await page.getByText("All pipeline stages & filters",{exact:true}).click();
+ await expect(page.getByRole("region",{name:"CRM pipeline summary"}).getByText("PENDING",{exact:true})).toBeVisible();
+ await page.getByText("All pipeline stages & filters",{exact:true}).click();
+ await expect(page.locator("body")).toHaveCSS("background-color","rgb(14, 17, 25)");
+ await page.setViewportSize({width:390,height:844});
+ const bounds=await page.evaluate(()=>({doc:document.documentElement.scrollWidth,view:document.documentElement.clientWidth}));
+ expect(bounds.doc).toBeLessThanOrEqual(bounds.view+1);
 });

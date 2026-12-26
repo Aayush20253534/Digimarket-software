@@ -10,10 +10,10 @@
    belongs to <html> outside .aw-workspace. Nested scrollbars inherit tokens. */
 html[data-aw-theme="dark"] {
   color-scheme:dark;
-  background:#160D24;
-  --mono-scroll-track:#211630;
-  --mono-scroll-thumb:#68517D;
-  --mono-scroll-hover:#9479B1;
+  background:#0e1119;
+  --mono-scroll-track:#151923;
+  --mono-scroll-thumb:#414754;
+  --mono-scroll-hover:#5e6575;
 }
 html[data-aw-theme="light"] {
   color-scheme:light;
@@ -33,7 +33,7 @@ html[data-aw-theme] body {
   scrollbar-color:var(--mono-scroll-thumb) var(--mono-scroll-track);
 }
 html[data-aw-theme="dark"] body:has(.aw-workspace) {
-  background:#160D24!important;
+  background:#0e1119!important;
 }
 html[data-aw-theme="light"] body:has(.aw-workspace) {
   background:#F6F6F7!important;
@@ -59,17 +59,17 @@ html[data-aw-theme] ::-webkit-scrollbar-corner {background:var(--mono-scroll-tra
 
 .aw-workspace[data-theme="dark"] {
   color-scheme:dark;
-  --ui-canvas:#160D24;--ui-surface:#211630;--ui-raised:#2C1D3F;
-  --ui-hover:#38244D;--ui-border:#46345C;--ui-strong:#F5F5F5;
-  --ui-muted:#BCAED1;--ui-subtle:#A99ABD;--ui-primary:#B99AFB;
-  --ui-action-text:#211230;--ui-input:#291B3A;--ui-side:#1B112B;
-  --ui-nav-active:#392653;--ui-nav-text:#CCBCE0;--ui-grid:#46345C;
-  --ui-scrollbar:#68517D;--ui-track:#37264B;--ui-shadow:0 4px 18px #00000026;
-  --ui-danger:#FDA4AF;--ui-warning:#FCD34D;--ui-success:#86EFAC;
-  --ui-focus:#D6BDFF;
-  --aw-chart-1:#E4D7FF;--aw-chart-2:#B99AFB;--aw-chart-3:#9975D8;
-  --aw-chart-4:#7956B4;--aw-chart-5:#D3B9F9;--aw-chart-6:#AE89DC;
-  --aw-chart-7:#9271C2;--aw-chart-8:#C8AEF8;--aw-chart-9:#B79BD6;--aw-chart-10:#755C9B;
+  --ui-canvas:#0e1119;--ui-surface:#171b25;--ui-raised:#1d222e;
+  --ui-hover:#252b38;--ui-border:#2a303d;--ui-strong:#f3f4f8;
+  --ui-muted:#a5aab8;--ui-subtle:#8c93a4;--ui-primary:#7840e5;
+  --ui-action-text:#ffffff;--ui-input:#141822;--ui-side:#11151e;
+  --ui-nav-active:#302348;--ui-nav-text:#b8bdca;--ui-grid:#2a303d;
+  --ui-scrollbar:#414754;--ui-track:#222936;--ui-shadow:0 4px 14px #00000014;
+  --ui-danger:#f296a8;--ui-warning:#f6bb61;--ui-success:#4ed9ad;
+  --ui-focus:#b996ff;
+  --aw-chart-1:#5a9eff;--aw-chart-2:#49d7a8;--aw-chart-3:#f5b555;
+  --aw-chart-4:#51c9d7;--aw-chart-5:#a68af9;--aw-chart-6:#f49ca8;
+  --aw-chart-7:#78bba2;--aw-chart-8:#b6a6e5;--aw-chart-9:#e2aa78;--aw-chart-10:#7997ce;
 }
 .aw-workspace[data-theme="light"] {
   color-scheme:light;
