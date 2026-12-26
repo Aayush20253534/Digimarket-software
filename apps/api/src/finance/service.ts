@@ -671,12 +671,12 @@ export class FinanceService {
     }
     const series:{month:string;total:string;count:number}[]=[];
     const end=new Date(input.to+"T00:00:00.000Z");
-    const cursor=new Date(businessCycle(input.from).from+"T00:00:00.000Z");
-    for(let i=0;i<1200&&cursor<=end;i++){
-      const month=cursor.toISOString().slice(0,7),entry=monthly.get(month);
+    let cursor=businessCycle(input.from);
+    for(let i=0;i<1200&&Date.parse(cursor.from)<=end.getTime();i++){
+      const month=cursor.key,entry=monthly.get(month);
       series.push({month,total:(entry?.amount??new Prisma.Decimal(0)).toFixed(4),
         count:entry?.count??0});
-      cursor.setUTCMonth(cursor.getUTCMonth()+1);
+      cursor=businessCycle(cursor.endExclusive);
     }
     return {kind:input.kind,from:input.from,to:input.to,currency:"INR",
       total:fullTotal.toFixed(4),transactionCount:categories.reduce((n,c)=>n+c._count._all,0),

@@ -1,6 +1,6 @@
 import {expect,test,type Page} from "@playwright/test";
 
-async function mockWorkspace(page:Page,role="FOUNDER",cycleClosed=false){
+async function mockWorkspace(page:Page,role="FOUNDER",cycleClosed=false,now="2026-11-17T12:00:00Z"){
  const requests:{path:string;from:string|null;to:string|null;cycle:string|null}[]=[];
  let leads=Array.from({length:20},(_,i)=>({id:"00000000-0000-4000-8000-"+String(i+1).padStart(12,"0"),
   businessName:"Business "+(i+1),contactName:"Contact "+(i+1),phone:"900000"+String(i).padStart(4,"0"),
@@ -10,7 +10,7 @@ async function mockWorkspace(page:Page,role="FOUNDER",cycleClosed=false){
  const permissions=["leads.read","clients.read","tasks.read","finance.entry.read.own","finance.read.all","finance.entry.create","reports.business.read"];
  const totals={currency:"INR",postedIncome:"1000",postedExpense:"200",postedSalaryExpense:"50",postedExpenseIncludingSalary:"250",
   agencyOperatingNet:"750",postedNet:"650",pendingIncome:"0",pendingExpense:"0",groups:[],clientAdSpend:{posted:"100",pending:"0",count:1},recurringIncome:{monthlyCombinedTotal:"5000.0000"}};
- await page.clock.setFixedTime(new Date("2026-11-17T12:00:00Z"));
+ await page.clock.setFixedTime(new Date(now));
  await page.route("**/api/v1/**",async route=>{
   const url=new URL(route.request().url()),path=url.pathname.slice("/api/v1".length);
   requests.push({path,from:url.searchParams.get("from"),to:url.searchParams.get("to"),cycle:url.searchParams.get("cycle")});
@@ -29,7 +29,7 @@ async function mockWorkspace(page:Page,role="FOUNDER",cycleClosed=false){
    const rows=route.request().postDataJSON().leads as {id:string;version:number}[];
    deleted.push(rows.map(row=>row.id));leads=leads.filter(lead=>!rows.some(row=>row.id===lead.id));
    data={deletedCount:rows.length,ids:rows.map(row=>row.id)};
-  }else if(path==="/finance/cycle-state")data=cycleClosed?{current:{from:"2026-11-22",to:"2026-12-21"},history:[{from:"2026-10-22",to:"2026-11-21",closedAt:"2026-11-22"}],plannedThrough:"2026-12-21",canClose:false}:{current:{from:"2026-10-22",to:"2026-11-21"},history:[],plannedThrough:"2026-11-21",canClose:false};
+  }else if(path==="/finance/cycle-state")data=cycleClosed?{current:{from:"2026-11-22",to:"2026-12-31"},history:[{from:"2026-10-22",to:"2026-11-21",closedAt:"2026-11-22"}],plannedThrough:"2026-12-31",canClose:false}:{current:{from:"2026-10-22",to:"2026-11-21"},history:[],plannedThrough:"2026-11-21",canClose:false};
   else if(path==="/finance/categories")data=[{id:"cat1",kind:"EXPENSE",name:"Travel",active:true,purpose:"GENERAL"},{id:"cat2",kind:"INCOME",name:"Service fees",active:true,purpose:"GENERAL"}];
   else if(path==="/finance/expenses/mine")data={status:"POSTED"};
   else if(path==="/finance/activity"){const type=url.searchParams.get("type");const items=[{id:"a1",date:"2026-11-17",type:"SELF_ADS",category:"Meta Ads",person:"Test Founder",client:"",description:"Agency campaign",amount:"50.0000",status:"POSTED",method:"UPI",direction:"OUTGOING",reversal:false},{id:"a2",date:"2026-11-17",type:"CLIENT_ADS",category:"Meta Ads",person:"Test Founder",client:"Example Cafe",description:"Client campaign",amount:"100.0000",status:"POSTED",method:"UPI",direction:"OUTGOING",reversal:false},{id:"a3",date:"2026-11-16",type:"SETTLEMENT",category:"Internal settlement",person:"Founder A → Founder B",client:"",description:"Reimbursement",amount:"25.0000",status:"POSTED",method:"UPI",direction:"INCOMING",reversal:false}].filter(r=>!type||type==="ALL"||r.type===type);data={items,total:items.length,page:1,limit:25};}
@@ -96,6 +96,24 @@ test("changing a lead filter clears bulk selection and cancel deletes nothing",a
  expect(deleted).toHaveLength(0);
  await page.getByRole("combobox",{name:"Filter by stage"}).selectOption("PENDING");
  await expect(page.getByRole("button",{name:"Delete selected (0)",exact:true})).toBeDisabled();
+});
+
+test("year-end lead picker and finance use the same transition cycle on phones",async({page})=>{
+ const {requests}=await mockWorkspace(page,"FOUNDER",true,"2026-12-26T12:00:00Z");
+ await page.setViewportSize({width:393,height:852});
+ await page.goto("/app/leads");
+ const picker=page.getByRole("combobox",{name:"Lead cycle"});
+ await expect(picker).toHaveValue("2026-11");
+ await expect(picker.locator("option")).toHaveText(["All cycles","22 Nov 2026 – 31 Dec 2026 · Current","22 Oct 2026 – 21 Nov 2026 · Completed"]);
+ await expect.poll(()=>requests.some(r=>r.path==="/leads/metrics"&&r.cycle==="2026-11")).toBe(true);
+ await page.goto("/app/finance");
+ await expect(page.getByLabel("Work cycle from")).toHaveValue("2026-11-22");
+ await expect(page.getByLabel("Work cycle through")).toHaveValue("2026-12-31");
+ await page.clock.setFixedTime(new Date("2026-12-31T18:30:00Z"));
+ await page.goto("/app/leads");
+ await expect(picker).toHaveValue("2027-01");
+ await expect(picker.locator("option")).toHaveText(["All cycles","1 Jan 2027 – 31 Jan 2027 · Current","22 Nov 2026 – 31 Dec 2026 · Completed","22 Oct 2026 – 21 Nov 2026 · Completed"]);
+ await expect.poll(()=>requests.some(r=>r.path==="/leads/metrics"&&r.cycle==="2027-01")).toBe(true);
 });
 
 test("unified Finance keeps quick entry, classification and shared work cycle",async({page})=>{
@@ -228,7 +246,7 @@ test("carried balances appear in agency register but not My Entries",async({page
 
 test("next-cycle Income identifies previous cycle net without double counting new income",async({page})=>{
  const {requests}=await mockWorkspace(page,"FOUNDER",true);
- await page.goto("/app/finance/income?view=mine&from=2026-11-22&to=2026-12-21");
+ await page.goto("/app/finance/income?view=mine&from=2026-11-22&to=2026-12-31");
  await expect(page.getByText("Previous cycle net posted",{exact:true})).toBeVisible();
  await expect(page.getByText("₹650.00",{exact:true})).toBeVisible();
  await expect(page.getByText("New income this cycle",{exact:true})).toBeVisible();

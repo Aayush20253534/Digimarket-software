@@ -13,7 +13,7 @@ An **Internal Settlement** records an already-completed transfer from one founde
 
 ## Work cycles
 
-Agency starts **22 October 2026**. Work cycles run **22nd to 21st inclusive** (the next 22nd starts a new cycle).
+Agency starts **22 October 2026**. Historical first cycle: **22 October–21 November 2026**. Transition: **22 November–31 December 2026**. From January 2027, company reporting uses calendar months; finance closes remain manual.
 
 - **Current My Entries and Company Entries** show only current-cycle income and expenses. At the next boundary, these figures begin at zero, while the signed closing balance from the previous cycle becomes the opening balance of the new cycle.
 - **Net balance remaining** comes from account opening balances plus all signed movements up to the selected cycle end, including founder settlements. It is bookkeeping, not a certified cash/bank balance.

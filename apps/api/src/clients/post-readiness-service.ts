@@ -93,10 +93,11 @@ export class ClientPostReadinessService{
  // Re-group existing contract weeks for the agency cycle without changing
  // their persisted (month, week) identity or historical stock movements.
  async cycle(actor:Principal,clientId:string,month:string){
-  const cycle=businessCycle(month+"-22"),next=cycle.endExclusive.slice(0,7);
-  const first=await this.monthly(actor,clientId,month);
-  const second=await this.monthly(actor,clientId,next);
-  const all=[first,second].flatMap(data=>data.weeks.map(week=>({...week,
+  const cycle=businessCycle(month+"-22");
+  const first=await this.monthly(actor,clientId,cycle.key);
+  const last=cycle.to.slice(0,7);
+  const periods=last===cycle.key?[first]:[first,await this.monthly(actor,clientId,last)];
+  const all=periods.flatMap(data=>data.weeks.map(week=>({...week,
    storageMonth:week.storageMonth,storageWeek:week.storageWeek})));
   const weeks=all.filter(week=>week.from>=cycle.from&&week.from<cycle.endExclusive)
    .map((week,index)=>({...week,week:index+1}));

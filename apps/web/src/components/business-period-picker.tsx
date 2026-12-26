@@ -21,7 +21,7 @@ export function BusinessPeriodPicker({value,onChange,disabled=false,financeCycle
         value={value.from} max={value.to} onChange={event=>{if(event.target.value)onChange({...value,from:event.target.value});}}/></label>
       <label className="text-sm">Through (inclusive)<input className="field block" type="date" aria-label="Work cycle through" required disabled={disabled}
         value={value.to} min={value.from} onChange={event=>{if(event.target.value)onChange({...value,to:event.target.value});}}/></label>
-      <p className="text-sm opacity-70">{financeCycles?"A new finance cycle starts only after manual closing.":"The 22nd starts each cycle in India. The closing 22nd belongs to the next cycle."}</p>
+      <p className="text-sm opacity-70">{financeCycles?"A new finance cycle starts only after manual closing.":"Agency cycles follow Indian civil dates. From January 2027, each starts on the 1st."}</p>
     </div>
   </section>;
 }

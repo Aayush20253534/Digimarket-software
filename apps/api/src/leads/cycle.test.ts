@@ -25,6 +25,19 @@ describe("lead acquisition cycle scope",()=>{
   expect(csv.filename).toBe("digimarket-leads-2026-10.csv");
   expect(lead.findMany).toHaveBeenLastCalledWith(expect.objectContaining({where:scope}));
  });
+ it.each([
+  ["2026-11","2026-11-21T18:30:00Z","2026-12-31T18:30:00Z"],
+  ["2027-01","2026-12-31T18:30:00Z","2027-01-31T18:30:00Z"],
+ ])("keeps list, metrics and export aligned at the transition (%s)",async(cycle,from,to)=>{
+  const {service,lead,client}=fixture();
+  const scope={organizationId:actor.organizationId,deletedAt:null,createdAt:{gte:new Date(from),lt:new Date(to)}};
+  await service.list(actor,{limit:10,cycle});
+  expect(lead.findMany).toHaveBeenCalledWith(expect.objectContaining({where:scope}));
+  await service.metrics(actor,cycle);
+  expect(client.count).toHaveBeenCalledWith({where:{organizationId:actor.organizationId,sourceLead:{...scope,status:{in:["APPROVED","EXPIRED"]}}}});
+  await service.export(actor,cycle);
+  expect(lead.findMany).toHaveBeenLastCalledWith(expect.objectContaining({where:scope}));
+ });
  it("does not date-filter the Total scope",async()=>{
   const {service,lead,client}=fixture();
   await service.list(actor,{limit:10});

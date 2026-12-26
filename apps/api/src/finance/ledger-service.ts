@@ -3,6 +3,7 @@ import {
   AGENCY_START_DATE,
   agencyToday,
   businessCycle,
+  AGENCY_YEAR_END_2026,
   dateOnlyRange,
   type ReportingPeriod,
 } from "@digimarket/contracts";
@@ -595,8 +596,7 @@ export class FinanceLedgerService {
   // One-time Amplify World year-end boundary. Never changes saved closes or client cycles.
   private static readonly yearEnd2026 = {
     organizationId: "91173377-9138-4c0a-a760-78af0f136061",
-    from: "2026-11-22",
-    to: "2026-12-31",
+    ...AGENCY_YEAR_END_2026,
   } as const;
 
   // Financial reporting is anchored to the last saved close, never the calendar alone.
@@ -612,11 +612,11 @@ export class FinanceLedgerService {
     };
     const from = history.length ? nextDay(history[0].to, 1) : AGENCY_START_DATE;
     const rollover = FinanceLedgerService.yearEnd2026;
-    const fixedEnd = a.organizationId === rollover.organizationId && from === rollover.from;
-    const plannedThrough = fixedEnd ? rollover.to : businessCycle(from).to;
+    const fixedEnd = from >= rollover.from;
+    const plannedThrough = businessCycle(from).to;
     const today = this.today();
     const canClose = today > plannedThrough;
-    // A delayed approval must not pull January transactions into the year-end close.
+    // From the year-end transition onward, delayed approval never absorbs the next cycle.
     const current = { from, to: !fixedEnd && canClose ? today : plannedThrough };
     const closePeriod = { from, to: !fixedEnd && canClose ? nextDay(today, -1) : plannedThrough };
     return { current, history, closePeriod, canClose, plannedThrough };
@@ -700,7 +700,7 @@ export class FinanceLedgerService {
     const cycle = businessCycle(p.from),
       blockers: string[] = [];
     if (cycle.from !== p.from || cycle.to !== p.to || p.from < AGENCY_START_DATE)
-      blockers.push("Select one complete work cycle starting on the 22nd.");
+      blockers.push("Select one complete agency work cycle.");
     const rollover = FinanceLedgerService.yearEnd2026;
     if (a.organizationId === rollover.organizationId && p.to >= rollover.from && p.from <= rollover.to)
       blockers.push("Use Close a work cycle for the December 2026 year-end window.");

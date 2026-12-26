@@ -173,7 +173,7 @@ export class InsightsService{
   await Promise.all(work);
   return {from,to,asOf:new Date().toISOString(),sections,cashTrend,
     definitions:{
-      period:"Indian civil dates, inclusive; work cycles run from the 22nd to the next 22nd (exclusive)",
+      period:"Indian civil dates, inclusive; agency cycles use calendar months from January 2027",
       leadConversion:"Approved leads with linked clients divided by all non-deleted leads created in the selected period; rejected leads are included in the denominator",
       overdue:"Current outstanding records, not a historical snapshot",
       payments:"Verified receipts are included in the posted cash ledger only; invoices are not revenue",

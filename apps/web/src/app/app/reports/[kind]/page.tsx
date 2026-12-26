@@ -110,7 +110,7 @@ export default function FinanceBreakdownPage(){
    const byDate=new Map(records.daily.map(entry=>[entry.date,entry]));
    if(start<=end){
      const cursor=new Date(start+"T00:00:00.000Z");
-     for(let i=0;i<31&&cursor.toISOString().slice(0,10)<=end;i++){
+     while(cursor.toISOString().slice(0,10)<=end){
        const date=cursor.toISOString().slice(0,10);
        dailyForMonth.push(byDate.get(date)??{date,total:"0.0000",count:0});
        cursor.setUTCDate(cursor.getUTCDate()+1);

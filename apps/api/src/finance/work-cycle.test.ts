@@ -72,7 +72,7 @@ describe("manual financial cycle state",()=>{
  it("starts the next cycle only once a saved close exists",async()=>{
   const {db}=fixture();
   db.financePeriodClose.findMany.mockResolvedValue([{from:new Date("2026-10-22"),to:new Date("2026-11-24"),closedAt:new Date("2026-11-25")}]);
-  expect(await new FinanceLedgerService(db as unknown as PrismaClient,()=> "2026-11-25").cycleState(actor)).toMatchObject({current:{from:"2026-11-25",to:"2026-12-21"},canClose:false});
+  expect(await new FinanceLedgerService(db as unknown as PrismaClient,()=> "2026-11-25").cycleState(actor)).toMatchObject({current:{from:"2026-11-25",to:"2026-12-31"},canClose:false});
  });
 });
 
@@ -86,7 +86,7 @@ describe("Amplify World 2026 finance rollover",()=>{
    db.financePeriodClose.findMany.mockResolvedValue([historical]);
    const ledger=new FinanceLedgerService(db as unknown as PrismaClient,()=>today);
    expect(await ledger.cycleState(rolloverActor)).toMatchObject({current:yearEnd,closePeriod:yearEnd,canClose,history:[period]});
-   expect(await ledger.cycleState(actor)).toMatchObject({plannedThrough:"2026-12-21"});
+   expect(await ledger.cycleState(actor)).toMatchObject({plannedThrough:"2026-12-31"});
   }
  );
  it("starts January on the 1st once the December close is saved, without moving past ranges",async()=>{
@@ -94,7 +94,11 @@ describe("Amplify World 2026 finance rollover",()=>{
   db.financePeriodClose.findMany.mockResolvedValue([{from:new Date(yearEnd.from),to:new Date(yearEnd.to),closedAt:new Date("2027-01-05")},historical]);
   const ledger=new FinanceLedgerService(db as unknown as PrismaClient,()=> "2027-01-05");
   expect(await ledger.cycleState(rolloverActor)).toMatchObject({
-   current:{from:"2027-01-01",to:"2027-01-21"},canClose:false,history:[yearEnd,period],
+   current:{from:"2027-01-01",to:"2027-01-31"},canClose:false,history:[yearEnd,period],
+  });
+  const late=new FinanceLedgerService(db as unknown as PrismaClient,()=> "2027-02-04");
+  expect(await late.cycleState(rolloverActor)).toMatchObject({
+   current:{from:"2027-01-01",to:"2027-01-31"},closePeriod:{from:"2027-01-01",to:"2027-01-31"},canClose:true,
   });
  });
 });

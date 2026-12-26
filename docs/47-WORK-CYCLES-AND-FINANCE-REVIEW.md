@@ -1,6 +1,6 @@
 # Work cycles, lead cleanup and finance review
 
-Agency start: **22 October 2026**. The first cycle is **22 October → 22 November**, then **22 November → 22 December**. Start is inclusive; closing date is exclusive. The date inputs therefore show 22 October **through 21 November**. The closing 22nd is counted exactly once in the next cycle. Timestamp reports follow Asia/Kolkata; PostgreSQL DATE fields retain their recorded business date.
+Agency start: **22 October 2026**. Historical first cycle: **22 October – 21 November 2026** (inclusive). The transition cycle is **22 November – 31 December 2026** (inclusive). From **1 January 2027**, agency reporting uses calendar months. Financial closes remain manual and preserve their saved ranges. Timestamp reports follow Asia/Kolkata; PostgreSQL DATE fields retain their recorded business date. Client agreement and service cycles are independent.
 
 ## Implemented
 
