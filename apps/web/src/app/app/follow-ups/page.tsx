@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
-import {CalendarClock,CalendarDays,ChevronLeft,ChevronRight,Search,RefreshCw,PhoneCall,Ellipsis,List} from "lucide-react";
+import {CalendarClock,CalendarDays,ChevronLeft,ChevronRight,Search,RefreshCw,PhoneCall,Ellipsis,List,UsersRound,AlertCircle,Clock3,ArrowUpRight} from "lucide-react";
 import {agencyToday,leadStageSchema,type LeadTemperature} from "@digimarket/contracts";
 import {SalesWorkspaceNav} from "@/components/sales-workspace-nav";
 import {useAuth} from "@/components/auth-provider";
@@ -53,6 +53,7 @@ export default function FollowUpsPage(){
  const [month,setMonth]=useState(()=>agencyToday().slice(0,7));
  const [calendar,setCalendar]=useState<Record<string,number>>({});
  const [selected,setSelected]=useState<LeadDetail|null>(null);
+ const [queueId,setQueueId]=useState<string|null>(null);
  const [opening,setOpening]=useState<string|null>(null);
  const [editStage,setEditStage]=useState<Stage>("FOLLOW_UP");
  const [editDate,setEditDate]=useState("");
@@ -118,11 +119,13 @@ export default function FollowUpsPage(){
    }catch(e){setEditError(e instanceof Error?e.message:"Unable to save follow-up.");}finally{setSaving(false);}
  }
  const monthData=monthDays(month);
+ const queueLead=rows.find(lead=>lead.id===queueId)??rows[0];
+ const queueDay=queueLead?.nextFollowUpAt?.slice(0,10)??null;
  if(!session)return <div role="status" className="aw-followups-loading">Checking follow-up access…</div>;
  return <div data-testid="follow-ups-page" className="aw-followups-page aw-followups-v2">
    <header className="aw-followups-header">
      <div><p className="aw-eyebrow">LEADS CRM / SCHEDULE</p>
-       <h1 className="aw-followups-title"><CalendarClock size={25} aria-hidden="true"/>Follow Ups</h1>
+       <h1 className="aw-followups-title">Follow-ups</h1>
        <p className="aw-followups-description">All acquisition cycles · Scheduled by due date, then lead temperature.</p></div>
      <button type="button" className="aw-followups-refresh" onClick={()=>void load()} disabled={loading||!canRead} aria-label="Refresh follow-ups"><RefreshCw size={16} className={loading?"animate-spin":""} aria-hidden="true"/>Refresh</button>
    </header>
@@ -130,7 +133,7 @@ export default function FollowUpsPage(){
    {!canRead&&<AWNotice tone="error">You do not have permission to view leads.</AWNotice>}
    {canRead&&<>
     <section className="aw-followup-metrics" aria-label="Follow-up status across all cycles">
-     {(["all","overdue","today","upcoming"] as const).map(key=><button type="button" className="aw-followup-metric" data-bucket={key} key={key} aria-pressed={dateView===key&&!from&&!to} onClick={()=>chooseDate(key)}><span>{dateLabels[key]}</span><strong>{loading?"…":summary[key]}</strong></button>)}
+     {(["all","overdue","today","upcoming"] as const).map(key=><button type="button" className="aw-followup-metric" data-bucket={key} key={key} aria-pressed={dateView===key&&!from&&!to} onClick={()=>chooseDate(key)}><span className="aw-reference-schedule-icon" aria-hidden="true">{key==="all"?<UsersRound size={19}/>:key==="overdue"?<AlertCircle size={19}/>:key==="today"?<CalendarClock size={19}/>:<Clock3 size={19}/>}</span><span className="aw-reference-schedule-kpi-copy"><span>{dateLabels[key]}</span><strong>{loading?"…":summary[key]}</strong></span></button>)}
     </section>
     <div className="aw-followup-tools">
      <div className="aw-followup-tool-row">
@@ -156,6 +159,26 @@ export default function FollowUpsPage(){
       {monthData.days.map(day=><button type="button" key={day} className="aw-followup-day" aria-label={formatDay(day)+": "+(calendar[day]??0)+" follow-ups"} aria-current={day===today?"date":undefined} aria-pressed={from===day&&to===day} disabled={loading||rangeInvalid} onClick={()=>{if(from===day&&to===day&&dateView==="all")return;resetPage();setFrom(day);setTo(day);setDateView("all");}}><span>{Number(day.slice(8))}</span>{(calendar[day]??0)>0&&<small data-bucket={dueStatus(day,today)}>{calendar[day]}</small>}</button>)}</div>
       <p className="aw-followup-hint">Select a day to filter the register below. Calendar counts include all scheduled dates in this month, matching search and temperature.</p>
     </section>}
+    {view==="list"&&!error&&!rangeInvalid&&<div className="aw-reference-schedule-layout" data-testid="follow-up-queue">
+      <section className="aw-reference-schedule-card" aria-label="Call queue">
+       <div className="aw-reference-schedule-heading"><h2>Call queue</h2><small>{loading?"Loading…":total+" scheduled"}</small></div>
+       <div className="aw-reference-schedule-rows">{rows.slice(0,6).map((lead,index)=>{
+        const day=lead.nextFollowUpAt?.slice(0,10);
+        return <button className="aw-reference-schedule-row" data-tone={index%4} key={lead.id} type="button" aria-label={"Preview follow-up for "+lead.businessName} aria-pressed={queueLead?.id===lead.id} onClick={()=>setQueueId(lead.id)}>
+         <span className="aw-reference-schedule-icon"><PhoneCall size={17}/></span><span className="aw-reference-schedule-name"><strong>{lead.businessName}</strong><small>{lead.contactName||"Contact not recorded"}</small></span>{day&&<span className="aw-reference-schedule-pill" data-bucket={dueStatus(day,today)}>{formatDay(day)}</span>}
+        </button>;
+       })}{!loading&&!rows.length&&<p className="aw-reference-schedule-empty">Nothing in the call queue for these filters.</p>}</div>
+       {rows.length>6&&<p className="aw-reference-schedule-caption">First 6 on this page. The complete register is below.</p>}
+      </section>
+      <section className="aw-reference-schedule-card" aria-label="Selected follow-up">
+       <div className="aw-reference-schedule-heading"><h2>{queueLead&&queueLead.id===rows[0]?.id?"Next call":"Follow-up details"}</h2></div>
+       {queueLead?<><span className="aw-reference-schedule-pill" data-bucket={queueDay?dueStatus(queueDay,today):"all"}>{queueDay?dueLabel(queueDay,today):"Date not recorded"}</span><h3 className="aw-reference-schedule-title">{queueLead.businessName}</h3><p className="aw-reference-schedule-caption">{queueDay?formatDay(queueDay):"No date"} · {queueLead.contactName||"Contact not recorded"}</p><p className="aw-reference-schedule-note">{queueLead.stageNote||"No notes yet"}</p>
+        <div className="aw-reference-schedule-actions">{queueLead.phone&&<a className="btn-primary" href={callHref(queueLead.phone)} aria-label={"Call selected follow-up "+queueLead.businessName}><PhoneCall size={15}/>Call now</a>}
+         {queueLead.canEdit&&!isAdmin&&<button type="button" className="btn-secondary" disabled={!!opening||loading} onClick={()=>void openEdit(queueLead)}>Reschedule</button>}
+         <Link href={"/app/leads?focus="+encodeURIComponent(queueLead.id)} className="btn-secondary">Open lead <ArrowUpRight size={15}/></Link></div>
+       </>:<p className="aw-reference-schedule-empty">{loading?"Loading follow-ups…":"Select a scheduled lead to view its details."}</p>}
+      </section>
+    </div>}
     <section className="aw-followups-register" aria-label="Scheduled follow-ups">
      <div className="aw-followup-register-head"><strong>Follow-up register</strong><span>{loading?"Loading…":total+" matching follow-ups · Oldest due first"}</span></div>
      {loading&&<p className="aw-followups-loading" role="status">Loading scheduled follow-ups…</p>}

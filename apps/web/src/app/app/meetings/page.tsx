@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
-import {CalendarDays,ChevronLeft,ChevronRight,MapPin,RefreshCw,Search,PhoneCall,Ellipsis,List,History,Video,CalendarPlus} from "lucide-react";
+import {CalendarDays,ChevronLeft,ChevronRight,MapPin,RefreshCw,Search,PhoneCall,Ellipsis,List,History,Video,CalendarPlus,UsersRound,AlertCircle,Clock3,CalendarClock} from "lucide-react";
 import {agencyToday,meetingTypeSchema,meetingOutcomeSchema,type LeadTemperature} from "@digimarket/contracts";
 import {SalesWorkspaceNav} from "@/components/sales-workspace-nav";
 import {useAuth} from "@/components/auth-provider";
@@ -46,7 +46,7 @@ export default function MeetingsPage(){
  const [query,setQuery]=useState(""),[search,setSearch]=useState("");
  const [bucket,setBucket]=useState<Bucket>("all"),[temperature,setTemperature]=useState<""|LeadTemperature>(""),[kind,setKind]=useState<""|Kind>("");
  const [from,setFrom]=useState(""),[to,setTo]=useState("");
- const [mode,setMode]=useState<"list"|"calendar"|"history">("list"),[month,setMonth]=useState(()=>agencyToday().slice(0,7));
+ const [mode,setMode]=useState<"list"|"calendar"|"history">("calendar"),[month,setMonth]=useState(()=>agencyToday().slice(0,7));
  const [calendar,setCalendar]=useState<Record<string,number>>({}),[today,setToday]=useState(agencyToday),[now,setNow]=useState(()=>new Date().toISOString());
  const [selected,setSelected]=useState<Detail|null>(null),[opening,setOpening]=useState(false),[saving,setSaving]=useState(false),[editError,setEditError]=useState("");
  const [outcome,setOutcome]=useState<""|Outcome>(""),[editOn,setEditOn]=useState(""),[editTime,setEditTime]=useState(""),[followOn,setFollowOn]=useState("");
@@ -112,12 +112,13 @@ export default function MeetingsPage(){
    }catch(e){setEditError(e instanceof Error?e.message:"Unable to save meeting.");}finally{setSaving(false);}
  }
  const monthData=monthDays(month),active=mode!=="history";
+ const agendaRows=rows.filter(m=>local(m.meetingAt).slice(0,7)===month);
  if(!session)return <p role="status" className="aw-meetings-loading">Checking meeting access…</p>;
  return <div className="aw-meetings-page aw-followups-v2 aw-meetings-v2" data-testid="meetings-page">
-   <header className="aw-meetings-header"><div><p className="aw-eyebrow">LEADS CRM / SCHEDULE</p><h1 className="aw-meetings-title"><CalendarDays size={26}/>Meetings</h1><p className="aw-meetings-description">All acquisition cycles · Schedule and record outcomes · Indian Standard Time</p></div><button type="button" className="aw-meetings-refresh" aria-label="Refresh meetings" onClick={()=>void load()} disabled={loading||!canRead}><RefreshCw size={16}/>Refresh</button></header>
+   <header className="aw-meetings-header"><div><p className="aw-eyebrow">LEADS CRM / SCHEDULE</p><h1 className="aw-meetings-title">Meetings</h1><p className="aw-meetings-description">All acquisition cycles · Schedule and record outcomes · Indian Standard Time</p></div><button type="button" className="aw-meetings-refresh" aria-label="Refresh meetings" onClick={()=>void load()} disabled={loading||!canRead}><RefreshCw size={16}/>Refresh</button></header>
    <SalesWorkspaceNav/>
    {!canRead?<AWNotice tone="error">You do not have permission to view leads.</AWNotice>:<>
-   {active&&<section className="aw-followup-metrics" aria-label="Meeting status across all cycles">{(["all","overdue","today","upcoming"] as const).map(key=><button type="button" key={key} className="aw-followup-metric" data-bucket={key} aria-pressed={bucket===key&&!from&&!to} onClick={()=>choose(key)}><span>{bucketLabels[key]}</span><strong>{loading?"…":summary?.[key]??"—"}</strong></button>)}</section>}
+   {active&&<section className="aw-followup-metrics" aria-label="Meeting status across all cycles">{(["all","overdue","today","upcoming"] as const).map(key=><button type="button" key={key} className="aw-followup-metric" data-bucket={key} aria-pressed={bucket===key&&!from&&!to} onClick={()=>choose(key)}><span className="aw-reference-schedule-icon" aria-hidden="true">{key==="all"?<UsersRound size={19}/>:key==="overdue"?<AlertCircle size={19}/>:key==="today"?<CalendarClock size={19}/>:<Clock3 size={19}/>}</span><span className="aw-reference-schedule-kpi-copy"><span>{bucketLabels[key]}</span><strong>{loading?"…":summary?.[key]??"—"}</strong></span></button>)}</section>}
    <div className="aw-followup-tools">
      <div className="aw-followup-tool-row"><label className="aw-followup-search"><Search size={17}/><input aria-label="Search meetings" placeholder="Search business, contact, phone or location" value={query} maxLength={100} onChange={e=>setQuery(e.target.value)}/></label>
        {active&&<><select className="field" aria-label="Meeting temperature" value={temperature} onChange={e=>{reset();setTemperature(e.target.value as ""|LeadTemperature);}}><option value="">All temperatures</option>{temps.map(t=><option key={t} value={t}>{tempLabels[t]}</option>)}</select>
@@ -133,10 +134,16 @@ export default function MeetingsPage(){
    </div>
    {rangeInvalid&&<AWNotice tone="error">End date must be on or after start date.</AWNotice>}
    {error&&<AWNotice tone="error">{error}</AWNotice>}{message&&<AWNotice tone="success">{message}</AWNotice>}
-   {mode==="calendar"&&<section className="aw-followup-calendar" aria-label="Meeting calendar">
+   {mode==="calendar"&&<div className="aw-reference-schedule-layout aw-reference-meeting-layout"><section className="aw-followup-calendar" aria-label="Meeting calendar">
      <div className="aw-followup-calendar-head"><button className="btn-secondary" aria-label="Previous month" onClick={()=>setMonth(v=>monthShift(v,-1))}><ChevronLeft size={17}/></button><strong>{new Date(month+"-01T12:00:00Z").toLocaleDateString("en-IN",{month:"long",year:"numeric",timeZone:"UTC"})}</strong><button className="btn-secondary" aria-label="Next month" onClick={()=>setMonth(v=>monthShift(v,1))}><ChevronRight size={17}/></button></div>
      <div className="aw-followup-calendar-grid">{["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(x=><span className="aw-followup-weekday" key={x}>{x}</span>)}{Array.from({length:monthData.offset},(_,n)=><span key={"empty"+n}/>)}{monthData.days.map(day=><button type="button" key={day} className="aw-followup-day" aria-current={day===today?"date":undefined} aria-pressed={from===day&&to===day} aria-label={day+": "+(calendar[day]??0)+" meetings"} onClick={()=>{reset();setFrom(day);setTo(day);setBucket("all");}}><span>{Number(day.slice(8))}</span>{!!calendar[day]&&<small>{calendar[day]}</small>}</button>)}</div><p className="aw-followup-hint">Select a day to filter meetings. Counts include all dates in this month matching search, type and temperature.</p>
-   </section>}
+   </section>
+    <section className="aw-reference-schedule-card" aria-label="Meeting agenda">
+      <div className="aw-reference-schedule-heading"><h2>Agenda · {from&&from===to?dateText(from+"T12:00:00Z"):new Date(month+"-01T12:00:00Z").toLocaleDateString("en-IN",{month:"long",timeZone:"UTC"})}</h2><small>On this page</small></div>
+      <div className="aw-reference-schedule-rows">{!rangeInvalid&&!error&&agendaRows.slice(0,6).map((m,index)=><Link key={m.id} href={"/app/leads?focus="+encodeURIComponent(m.id)} className="aw-reference-schedule-row" data-tone={index%4} aria-label={"View agenda lead "+m.businessName}><span className="aw-reference-schedule-icon"><CalendarClock size={17}/></span><span className="aw-reference-schedule-name"><strong>{m.businessName}</strong><small>{dateText(m.meetingAt)} · {kindLabels[m.meetingType??"UNSPECIFIED"]}</small></span><span className="aw-reference-schedule-pill" data-bucket={bucketOf(m.meetingAt,now,today)}>{timeText(m.meetingAt)}</span></Link>)}
+       {!loading&&!agendaRows.length&&<p className="aw-reference-schedule-empty">No meetings on this page in the displayed month. Select a calendar date to filter the complete register.</p>}</div>
+      {agendaRows.length>6&&<p className="aw-reference-schedule-caption">First 6 on this page. All records remain in the register below.</p>}
+    </section></div>}
    <section className="aw-meetings-register" aria-label={active?"Scheduled meetings":"Meeting history"}>
      <div className="aw-followup-register-head"><strong>{active?"Meeting register":"Meeting history"}</strong><span>{loading?"Loading…":total===null?"Schedule unavailable":total+" matching "+(active?"meetings":"events")}</span></div>
      {!active&&<p className="aw-followup-hint aw-meetings-history-hint">Recorded outcomes and reschedules are retained here. Older meetings without recorded outcomes are not reconstructed.</p>}

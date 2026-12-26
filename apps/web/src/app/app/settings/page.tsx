@@ -3,7 +3,7 @@ import {AdminWorkspaceNav} from "@/components/admin-workspace-nav";
 import {useCallback,useEffect,useState,type FormEvent} from "react";
 import Link from "next/link";
 import {usePathname} from "next/navigation";
-import {UsersRound,Users,Plug,Building2,ArrowUpRight} from "lucide-react";
+import {UsersRound,Users,Plug,Building2,ArrowUpRight,ShieldCheck} from "lucide-react";
 import {useAuth} from "@/components/auth-provider";
 import {ApiError} from "@/lib/api";
 import {Card,Notice,PageHeader,Spinner} from "@/components/ui";
@@ -59,6 +59,7 @@ export default function CompanySettingsPage(){
   ...(canManage?[{label:"Company settings",href:"/app/settings",description:"Organization, billing and policies",icon:Building2}]:[]),
   ...(canTeam?[{label:"Team & Access",href:"/app/team/users",description:"Accounts and permissions",icon:Users}]:[]),
   ...(canFounders?[{label:"Founders",href:"/app/founders",description:"Responsibilities and governance",icon:UsersRound}]:[]),
+  ...(grants.includes("approvals.read")?[{label:"Approvals",href:"/app/approvals",description:"Review queue and policies",icon:ShieldCheck}]:[]),
   ...(canIntegrate?[{label:"Integrations",href:"/app/integrations/chatgpt",description:"Connected CRM integrations",icon:Plug}]:[]),
  ];
  const hub=<nav aria-label="Settings sections" className="aw-v2-settings-grid aw-v6-settings-hub">
@@ -72,22 +73,15 @@ export default function CompanySettingsPage(){
   {sections.length?hub:<Notice kind="error">Settings access is restricted to authorized roles.</Notice>}
  </div>;
  return <div className="aw-v6-settings-page space-y-6" data-aw-module="settings">
-  <PageHeader eyebrow="Administration" title="Settings"
+  <PageHeader eyebrow="Administration" title="Workspace settings"
    description="Company settings, team, founders and integrations are grouped here."/>
   <AdminWorkspaceNav/>
-  {hub}
-  {settings&&<section className="aw-v6-settings-summary" aria-label="Configuration summary">
-    <div><span>Organization</span><strong>{settings.organization.name}</strong></div>
-    <div><span>Default currency</span><strong>{settings.organization.defaultCurrency}</strong></div>
-    <div><span>Active finance categories</span><strong>{settings.financeCategories.reduce((n,c)=>n+c.activeCount,0)}</strong></div>
-    <div><span>Active approval policies</span><strong>{settings.approvalPolicies.filter(p=>p.active).length}</strong></div>
-   </section>}
   {error&&<Notice kind="error">{error}</Notice>}
   {success&&<Notice kind="success">{success}</Notice>}
   {loading&&<Spinner label="Loading company configuration…"/>}
-  {settings&&<>
-   <div className="grid gap-5 xl:grid-cols-2">
-    <Card title="Organization identity" description="The company timezone affects presentation defaults. Existing scheduled tasks retain their saved timezones.">
+  <div className="aw-reference-settings-layout">
+   <Card title="Administration">{hub}</Card>
+   {settings&&<Card title="Organization identity" description="The company timezone affects presentation defaults. Existing scheduled tasks retain their saved timezones.">
      <form className="space-y-4" onSubmit={e=>void submit(e,"organization")}>
       <label className="block text-sm">Business name
        <input className="field mt-1 w-full" required minLength={2} maxLength={160} value={org.name}
@@ -102,8 +96,15 @@ export default function CompanySettingsPage(){
       <p className="text-sm text-slate-600">Accounting currency: <strong>{settings.organization.defaultCurrency}</strong>. Existing ledger entries retain their recorded currency.</p>
       <button className="btn-primary" disabled={busy}>{busy?"Saving…":"Save organization"}</button>
      </form>
-    </Card>
+    </Card>}
    </div>
+  {settings&&<section className="aw-v6-settings-summary aw-reference-settings-summary" aria-label="Configuration summary">
+    <div><span>Organization</span><strong>{settings.organization.name}</strong></div>
+    <div><span>Default currency</span><strong>{settings.organization.defaultCurrency}</strong></div>
+    <div><span>Active finance categories</span><strong>{settings.financeCategories.reduce((n,c)=>n+c.activeCount,0)}</strong></div>
+    <div><span>Active approval policies</span><strong>{settings.approvalPolicies.filter(p=>p.active).length}</strong></div>
+   </section>}
+  {settings&&<>
    <div className="grid gap-5 xl:grid-cols-2">
     <Card title="Finance expense & income categories" description="Categories are administered through the existing finance module. Changes do not rewrite posted ledger entries.">
      <div className="space-y-2">{(["INCOME","EXPENSE"] as const).map(kind=>

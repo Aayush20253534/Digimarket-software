@@ -142,3 +142,56 @@
 .aw-workspace[data-theme="dark"] .aw-reference-finance-kpis .aw-v2-card:nth-child(2) strong {color:#f296a8}
 .aw-workspace[data-theme="dark"] .aw-reference-finance-kpis .aw-v2-card:nth-child(1) strong {color:#49d7a8}
 @media(max-width:1200px){.aw-reference-documents-grid {grid-template-columns:minmax(0,1fr)}.aw-reference-document-side {position:static}}
+
+/* Real schedule records, in the two-panel layouts of reference frames 2–3. */
+.aw-workspace .aw-reference-schedule-layout,.aw-workspace .aw-reference-settings-layout {
+  display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);align-items:stretch;gap:14px;min-width:0
+}
+.aw-workspace .aw-reference-meeting-layout {grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}
+.aw-workspace .aw-reference-schedule-card {min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:14px;padding:16px;border:1px solid var(--ui-border);background:var(--ui-surface);border-radius:10px;color:var(--ui-strong)}
+.aw-workspace .aw-reference-schedule-heading {display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-width:0}
+.aw-workspace .aw-reference-schedule-heading h2 {font-size:15px;font-weight:680}
+.aw-workspace .aw-reference-schedule-heading small,.aw-workspace .aw-reference-schedule-caption {font-size:12px;color:var(--ui-muted)}
+.aw-workspace .aw-reference-schedule-rows {width:100%;min-width:0;display:flex;flex-direction:column}
+.aw-workspace .aw-reference-schedule-row {display:flex;min-width:0;width:100%;align-items:center;gap:12px;text-align:left;padding:12px 4px;border:0;border-bottom:1px solid var(--ui-border);background:transparent;color:var(--ui-strong);text-decoration:none}
+.aw-workspace .aw-reference-schedule-row:last-child {border-bottom:0}
+.aw-workspace .aw-reference-schedule-row:is(:hover,[aria-pressed="true"]) {background:var(--ui-hover)}
+.aw-workspace .aw-reference-schedule-icon {display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:8px;background:color-mix(in srgb,#4c8ff4 14%,var(--ui-surface));color:#73aaff}
+.aw-workspace :is([data-tone="1"],[data-bucket="today"]) .aw-reference-schedule-icon {background:color-mix(in srgb,#e7aa52 14%,var(--ui-surface));color:#e9b05e}
+.aw-workspace :is([data-tone="2"],[data-bucket="upcoming"]) .aw-reference-schedule-icon {background:color-mix(in srgb,#3bc9ba 14%,var(--ui-surface));color:#5bd5ca}
+.aw-workspace [data-bucket="overdue"] .aw-reference-schedule-icon {background:color-mix(in srgb,#e66b89 14%,var(--ui-surface));color:#f296a8}
+.aw-workspace [data-tone="3"] .aw-reference-schedule-icon {background:color-mix(in srgb,#ad82f2 14%,var(--ui-surface));color:#bc9afb}
+.aw-workspace .aw-followup-metric {display:flex;align-items:center;gap:12px}
+.aw-workspace .aw-reference-schedule-kpi-copy {display:flex;min-width:0;flex-direction:column;align-items:flex-start;gap:4px}
+.aw-workspace .aw-reference-schedule-kpi-copy strong {font-size:clamp(19px,2vw,25px)}
+.aw-workspace .aw-reference-schedule-name {flex:1;min-width:0;display:grid;gap:4px}
+.aw-workspace .aw-reference-schedule-name strong {font-size:13px;overflow-wrap:anywhere}
+.aw-workspace .aw-reference-schedule-name small {font-size:12px;color:var(--ui-muted);overflow-wrap:anywhere}
+.aw-workspace .aw-reference-schedule-pill {display:inline-flex;align-items:center;flex:none;padding:4px 8px;border-radius:999px!important;background:var(--ui-raised);font-size:11px;color:var(--ui-muted);font-weight:650;max-width:100%}
+.aw-workspace .aw-reference-schedule-pill[data-bucket="overdue"] {color:var(--ui-danger)}
+.aw-workspace .aw-reference-schedule-pill[data-bucket="today"] {color:var(--ui-warning)}
+.aw-workspace .aw-reference-schedule-pill[data-bucket="upcoming"] {color:var(--ui-primary)}
+.aw-workspace .aw-reference-schedule-empty {font-size:13px;line-height:1.6;color:var(--ui-muted);padding:14px 0}
+.aw-workspace .aw-reference-schedule-title {font-size:clamp(20px,2vw,26px);font-weight:730;line-height:1.25}
+.aw-workspace .aw-reference-schedule-note {width:100%;background:var(--ui-raised);border:1px solid var(--ui-border);border-radius:8px;padding:12px;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
+.aw-workspace .aw-reference-schedule-actions {display:flex;flex-wrap:wrap;gap:8px}
+.aw-workspace .aw-reference-meeting-layout .aw-followup-calendar {align-content:start;gap:12px;padding:16px}
+.aw-workspace .aw-reference-meeting-layout .aw-followup-day {min-height:64px;justify-content:space-between;align-items:flex-start}
+.aw-workspace[data-theme="dark"] .aw-reference-meeting-layout .aw-followup-day[aria-current="date"] {background:#5430a2;color:white}
+.aw-workspace .aw-reference-settings-layout {grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
+.aw-workspace .aw-reference-settings-layout .aw-v6-settings-hub {grid-template-columns:minmax(0,1fr)}
+.aw-workspace .aw-reference-settings-layout .aw-v2-settings-link {min-height:58px}
+.aw-workspace .aw-reference-settings-layout .aw-v2-settings-link>span {min-width:0}
+.aw-workspace .aw-reference-settings-summary {margin-top:12px!important}
+.aw-workspace .aw-reference-finance-controls {display:flex;flex-direction:column;gap:8px}
+.aw-workspace .aw-reference-finance-controls>section[aria-label="Work cycle"] {padding:10px 12px!important;display:flex;flex-wrap:wrap;align-items:center;column-gap:14px;row-gap:6px;min-width:0}
+.aw-workspace .aw-reference-finance-controls>section[aria-label="Work cycle"]>div {margin:0!important;gap:6px}
+.aw-workspace .aw-reference-finance-controls>section[aria-label="Work cycle"] p {font-size:11px}
+.aw-workspace .aw-reference-finance-controls>section[aria-label="Work cycle"] input {min-height:34px}
+.aw-workspace .aw-reference-finance-controls>.fc-tabs {margin:0!important}
+.aw-workspace[data-theme="dark"] .aw-reference-finance-kpis {gap:10px}
+.aw-workspace[data-theme="dark"] .aw-reference-finance-kpis .aw-v2-card {min-height:72px;padding:12px!important}
+.aw-workspace[data-theme="dark"] .aw-reference-finance-kpis .aw-v2-card strong {font-size:21px;margin-top:4px}
+.aw-workspace .aw-reference-salary-layout {grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}
+@media(max-width:1023px){.aw-workspace .aw-reference-schedule-layout,.aw-workspace .aw-reference-settings-layout,.aw-workspace .aw-reference-salary-layout{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.aw-workspace .aw-reference-schedule-icon{width:30px;height:30px}.aw-workspace .aw-followup-metric{gap:8px;padding:10px!important}.aw-workspace .aw-reference-schedule-card{padding:12px;gap:12px}.aw-workspace .aw-reference-schedule-row{gap:8px}.aw-workspace .aw-reference-meeting-layout .aw-followup-day{min-height:46px}.aw-workspace .aw-reference-finance-controls>section[aria-label="Work cycle"]>div{max-width:100%}}

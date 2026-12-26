@@ -413,6 +413,9 @@ test("follow-up workspace searches globally, reschedules and updates lead detail
  await page.goto("/app/follow-ups");
  const table=page.getByRole("table",{name:"Follow-up register"});
  await expect(table.getByText("2 days overdue")).toBeVisible();
+ const callQueue=page.getByRole("region",{name:"Call queue"});
+ await expect(callQueue.getByRole("button",{name:"Preview follow-up for Earlier cycle prospect"})).toBeVisible();
+ await expect(page.getByRole("region",{name:"Selected follow-up"}).getByRole("link",{name:"Call selected follow-up Earlier cycle prospect"})).toHaveAttribute("href","tel:9000000000");
  await expect(table.getByRole("link",{name:"Call 9000000000"})).toHaveAttribute("href","tel:9000000000");
  await expect(table.getByText("Call to finalize")).toBeVisible();
  await page.getByRole("textbox",{name:"Search follow-ups"}).fill("does not exist");
@@ -467,6 +470,8 @@ test("meeting actions preserve the original lead, warn about overlaps and retain
  await page.goto("/app/meetings");
  const table=page.getByRole("table",{name:"Meetings register"});
  await expect(table.getByText("Discuss services")).toBeVisible();
+ await expect(page.getByRole("region",{name:"Meeting calendar"})).toBeVisible();
+ await expect(page.getByRole("region",{name:"Meeting agenda"}).getByRole("link",{name:"View agenda lead Earlier cycle meeting"})).toBeVisible();
  await expect(table.getByRole("link",{name:"Call 9000000000"})).toHaveAttribute("href","tel:9000000000");
  await page.getByRole("button",{name:"Actions for Earlier cycle meeting"}).click();
  const editor=page.getByRole("dialog",{name:"Update meeting"});
