@@ -53,13 +53,14 @@ export function StatusBadge({ status, rectangular = false, uppercase = false }: 
     : status==="YET_TO_CALL"?"bg-black text-white"
     : status==="CALL_NOT_PICKING"?"bg-pink-100 text-pink-800"
     : status==="FOLLOW_UP"?"bg-lime-300 text-black"
+    : status==="DORMANT"?"bg-slate-200 text-slate-700"
     : ["ACTIVE","APPROVED"].includes(status) ? "bg-emerald-50 text-emerald-700"
     : ["DISABLED","REJECTED"].includes(status) ? "bg-red-50 text-red-700"
     : "bg-amber-50 text-amber-700";
   // The lead register's subtitle rule excludes .aw-status-badge; use it only for
   // rectangular badges so other modules retain their existing pill appearance.
   const shape = rectangular ? "aw-status-badge inline-flex w-fit max-w-full items-center rounded-md" : "inline-flex rounded-full";
-  return <span className={shape + (status==="AGREEMENT_PENDING"?" aw-status-agreement-pending":status==="DECISION_PENDING"?" aw-status-decision-pending":status==="MEETING_PROCESS"?" aw-status-meeting":status==="CALL_NOT_PICKING"?" aw-status-not-picking":status==="REJECTED"?" aw-status-rejected":status==="EXPIRED"?" aw-status-expired":status==="FOLLOW_UP"?" aw-status-follow-up":status==="YET_TO_CALL"?" aw-status-yet-to-call":"") + " px-2.5 py-1 text-xs font-semibold " + classes}>{uppercase?status.replaceAll("_"," "):status==="MEETING_PROCESS"?"Meeting Process":status==="YET_TO_CALL"?"Yet to Call":status.replaceAll("_"," ")}</span>;
+  return <span className={shape + (status==="AGREEMENT_PENDING"?" aw-status-agreement-pending":status==="DECISION_PENDING"?" aw-status-decision-pending":status==="MEETING_PROCESS"?" aw-status-meeting":status==="CALL_NOT_PICKING"?" aw-status-not-picking":status==="REJECTED"?" aw-status-rejected":status==="DORMANT"?" aw-status-dormant":status==="EXPIRED"?" aw-status-expired":status==="FOLLOW_UP"?" aw-status-follow-up":status==="YET_TO_CALL"?" aw-status-yet-to-call":"") + " px-2.5 py-1 text-xs font-semibold " + classes}>{status==="DORMANT"?(uppercase?"DORMANT LEADS":"Dormant Leads"):uppercase?status.replaceAll("_"," "):status==="MEETING_PROCESS"?"Meeting Process":status==="YET_TO_CALL"?"Yet to Call":status.replaceAll("_"," ")}</span>;
 }
 
 export function FormField({ label, id, children, help }: { label: ReactNode; id: string; children: ReactNode; help?: string }) {

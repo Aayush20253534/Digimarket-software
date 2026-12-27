@@ -10,9 +10,9 @@ import { SalesWorkspaceNav } from "@/components/sales-workspace-nav";
 import { ApiError, type StaffUser } from "@/lib/api";
 import { Card, FormField, Notice, PageHeader, Spinner, StatusBadge } from "@/components/ui";
 
-type Stage="PENDING"|"YET_TO_CALL"|"CALL_NOT_PICKING"|"CALL_BUSY"|"FOLLOW_UP"|"MEETING_PROCESS"|"DECISION_PENDING"|"AGREEMENT_PENDING"|"APPROVED"|"REJECTED"|"EXPIRED";
-const stages:Stage[]=["PENDING","YET_TO_CALL","CALL_NOT_PICKING","CALL_BUSY","FOLLOW_UP","MEETING_PROCESS","DECISION_PENDING","AGREEMENT_PENDING","APPROVED","REJECTED","EXPIRED"];
-const stageLabel=(s:Stage)=>s.replaceAll("_"," ");
+type Stage="PENDING"|"YET_TO_CALL"|"CALL_NOT_PICKING"|"CALL_BUSY"|"FOLLOW_UP"|"MEETING_PROCESS"|"DECISION_PENDING"|"AGREEMENT_PENDING"|"APPROVED"|"REJECTED"|"EXPIRED"|"DORMANT";
+const stages:Stage[]=["PENDING","YET_TO_CALL","CALL_NOT_PICKING","CALL_BUSY","FOLLOW_UP","MEETING_PROCESS","DECISION_PENDING","AGREEMENT_PENDING","APPROVED","REJECTED","EXPIRED","DORMANT"];
+const stageLabel=(s:Stage)=>s==="DORMANT"?"DORMANT LEADS":s.replaceAll("_"," ");
 const temperatures:LeadTemperature[]=["UNCLASSIFIED","HOT","WARM","COLD"];
 const temperatureLabels:Record<LeadTemperature,string>={UNCLASSIFIED:"Unclassified",HOT:"Hot",WARM:"Warm",COLD:"Cold"};
 type Lead={id:string;businessName:string;contactName:string|null;phone:string|null;businessType:string|null;
@@ -22,7 +22,7 @@ type Lead={id:string;businessName:string;contactName:string|null;phone:string|nu
 type Activity={id:string;kind:string;note:string|null;createdAt:string;actor:{displayName:string}};
 type Detail=Lead&{activities:Activity[];canEdit:boolean;canExpire?:boolean;linkedClientId?:string|null};
 type Page={items:Lead[];nextCursor:string|null;total:number};
-type Metrics={expired?:number;callNotPicking:number;callBusy:number;total:number;pending:number;yetToCall:number;meetingProcess:number;decisionPending:number;agreementPending:number;followUp:number;approved:number;rejected:number;converted:number;conversionRatePercent:number};
+type Metrics={expired?:number;dormant?:number;callNotPicking:number;callBusy:number;total:number;pending:number;yetToCall:number;meetingProcess:number;decisionPending:number;agreementPending:number;followUp:number;approved:number;rejected:number;converted:number;conversionRatePercent:number};
 type LeadOverviewAnalytics={trends:{daily:{name:string;count:number}[]};sources:{name:string;total:number}[]};
 type LeadSource="COLD_CALL"|"META_LEADS"|"REFERRAL";
 const leadSources:{value:LeadSource;label:string}[]=[{value:"COLD_CALL",label:"Cold Call"},{value:"META_LEADS",label:"Meta Leads"},{value:"REFERRAL",label:"Referral"}];
@@ -247,7 +247,7 @@ export default function LeadsPage(){
        meetingTime:editStage==="MEETING_PROCESS"?meetingTime:null,
        stageNote,version:selected.version}});
      try{window.localStorage.removeItem(draftKey(selected.id));}catch{ /* Browser storage may be unavailable. */ }
-     setMessage(editStage==="APPROVED"?"Lead approved and automatically added to Clients.":editStage==="REJECTED"?"Lead marked Rejected.":editStage==="EXPIRED"?"Lead moved to Expired. Original conversion preserved.":"Shared lead and status note saved.");await open(selected.id);await load();
+     setMessage(editStage==="APPROVED"?"Lead approved and automatically added to Clients.":editStage==="REJECTED"?"Lead marked Rejected.":editStage==="EXPIRED"?"Lead moved to Expired. Original conversion preserved.":editStage==="DORMANT"?"Lead moved to Dormant Leads. You can reactivate it later.":"Shared lead and status note saved.");await open(selected.id);await load();
    }catch(e){setError(errText(e));}finally{setBusy(false);}
  }
  async function deleteLead(){
@@ -339,7 +339,7 @@ export default function LeadsPage(){
      {([["Total leads",metrics.total,""],["Approved clients",metrics.approved,"APPROVED"],["Expired clients",metrics.expired??0,"EXPIRED"],["PENDING",metrics.pending,"PENDING"],["CALL NOT PICKING",metrics.callNotPicking??0,"CALL_NOT_PICKING"],["CALL BUSY",metrics.callBusy??0,"CALL_BUSY"],
        ["YET TO CALL",metrics.yetToCall,"YET_TO_CALL"],["FOLLOW UP",metrics.followUp,"FOLLOW_UP"],
        ["MEETING PROCESS",metrics.meetingProcess,"MEETING_PROCESS"],["DECISION PENDING",metrics.decisionPending,"DECISION_PENDING"],
-       ["AGREEMENT PENDING",metrics.agreementPending,"AGREEMENT_PENDING"],["REJECTED",metrics.rejected,"REJECTED"]] as const).map(([label,value,filter])=>
+       ["AGREEMENT PENDING",metrics.agreementPending,"AGREEMENT_PENDING"],["DORMANT LEADS",metrics.dormant??0,"DORMANT"],["REJECTED",metrics.rejected,"REJECTED"]] as const).map(([label,value,filter])=>
        <button type="button" key={label} className="aw-v3-pipeline-metric" aria-pressed={stage===filter}
          title={filter==="APPROVED"?"Show approved leads":filter?"Filter register by "+label:"Show all stages"}
          onClick={()=>{setStage(filter);setTotalLeads(null);setCursor(null);setHistory([]);}}>
@@ -347,7 +347,7 @@ export default function LeadsPage(){
          <p className="mt-1 text-xl font-semibold">{value}</p>
        </button>)}
    </section></details>}
-   {!loading&&<div className="aw-module-meta"><span className="aw-module-pill">Leads pipeline</span><span className="aw-module-count">{items.length} on this page</span><span className="aw-module-pill aw-module-pill-muted">{stage?stageLabel(stage as Stage):"ALL STAGES"}</span></div>}
+   {!loading&&<div className="aw-module-meta"><span className="aw-module-pill">Leads pipeline</span><span className="aw-module-count">{items.length} on this page</span><span className="aw-module-pill aw-module-pill-muted">{stage?stageLabel(stage as Stage):"ALL STAGES"}</span>{metrics&&<button type="button" className="aw-module-pill" aria-pressed={stage==="DORMANT"} onClick={()=>{setStage(stage==="DORMANT"?"":"DORMANT");setTotalLeads(null);setCursor(null);setHistory([]);}}>Dormant Leads · {metrics.dormant??0}</button>}</div>}
    {error&&<Notice kind="error">{error}</Notice>}
    {message&&<Notice kind="success">{message}</Notice>}
    <div className="aw-directory-layout">
@@ -490,7 +490,7 @@ export default function LeadsPage(){
              <FormField id="edit-temperature" label="Lead temperature" help="Optional qualification. Leave Unclassified until you know the prospect’s interest.">
                <select id="edit-temperature" className="field" value={editTemperature} onChange={e=>setEditTemperature(e.target.value as LeadTemperature)}>{temperatures.map(x=><option key={x} value={x}>{temperatureLabels[x]}</option>)}</select>
              </FormField>
-             <FormField id="edit-stage" label="Lead status" help={selected.status==="APPROVED"?(selected.canExpire?"Agreement ended. You can now select Expired and save.":"End this client's agreement in Clients to unlock Expired."):selected.status==="EXPIRED"?"This former client remains recorded in its original acquisition cycle.":undefined}><select id="edit-stage" className="field" value={editStage} disabled={selected.status==="EXPIRED"}
+             <FormField id="edit-stage" label="Lead status" help={selected.status==="APPROVED"?(selected.canExpire?"Agreement ended. You can now select Expired and save.":"End this client's agreement in Clients to unlock Expired."):selected.status==="EXPIRED"?"This former client remains recorded in its original acquisition cycle.":selected.status==="DORMANT"?"This prospect is inactive. Choose an active stage to reactivate it.":undefined}><select id="edit-stage" className="field" value={editStage} disabled={selected.status==="EXPIRED"}
                onChange={e=>setEditStage(e.target.value as Stage)}>{(selected.status==="APPROVED"?["APPROVED","EXPIRED"] as const:selected.status==="EXPIRED"?["EXPIRED"] as const:stages.filter(x=>x!=="EXPIRED")).map(x=><option key={x} value={x} disabled={x==="EXPIRED"&&selected.status==="APPROVED"&&!selected.canExpire}>{stageLabel(x)}</option>)}</select></FormField>
              {editStage==="FOLLOW_UP"&&<section className="aw-lead-followup-field" aria-label="Follow-up schedule">
                <FormField id="lead-follow-up-on" label="Follow-up date">
@@ -558,7 +558,7 @@ export default function LeadsPage(){
      <div className="aw-v3-bars">
       {([["Follow up",metrics.followUp],["Meeting process",metrics.meetingProcess],
         ["Decision pending",metrics.decisionPending],["Agreement pending",metrics.agreementPending],
-        ["Approved",metrics.approved],["Expired",metrics.expired??0]] as const).map(([label,value])=>
+        ["Dormant leads",metrics.dormant??0],["Approved",metrics.approved],["Expired",metrics.expired??0]] as const).map(([label,value])=>
        <div className="aw-v3-bar-row" key={label}>
         <span className="aw-v3-bar-label">{label}</span>
         <span className="aw-v3-bar-track" role="img" aria-label={label+": "+value+" leads"}>

@@ -18,6 +18,8 @@ describe("lead acquisition cycle scope",()=>{
   expect(lead.findMany).toHaveBeenCalledWith(expect.objectContaining({where:{...scope,status:"FOLLOW_UP"}}));
   const result=await service.metrics(actor,"2026-10");
   expect(result.conversionRatePercent).toBe(50);
+  expect(result.dormant).toBe(2);
+  expect(lead.count).toHaveBeenCalledWith({where:{...scope,status:"DORMANT"}});
   expect(lead.count).toHaveBeenCalledWith({where:{...scope,status:"APPROVED"}});
   expect(lead.count).toHaveBeenCalledWith({where:{...scope,status:"CALL_BUSY"}});
   expect(client.count).toHaveBeenCalledWith({where:{organizationId:actor.organizationId,sourceLead:{...scope,status:{in:["APPROVED","EXPIRED"]}}}});

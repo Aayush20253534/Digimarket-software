@@ -92,6 +92,7 @@ enum LeadStage {
   CALL_BUSY
   FOLLOW_UP
   EXPIRED
+  DORMANT
 }
 enum LeadTemperature {
   UNCLASSIFIED

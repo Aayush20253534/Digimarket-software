@@ -85,7 +85,7 @@ export class LeadsService {
  async metrics(a:Principal,cycle?:string){
    deny(a,"leads.read");
    const where={organizationId:a.organizationId,deletedAt:null,...(cycle?{createdAt:leadCycleTimestampRange(cycle)}:{})};
-   const [total,pending,yetToCall,meetingProcess,decisionPending,agreementPending,followUp,approved,rejected,converted,callNotPicking,callBusy,expired]=await Promise.all([
+   const [total,pending,yetToCall,meetingProcess,decisionPending,agreementPending,followUp,approved,rejected,converted,callNotPicking,callBusy,expired,dormant]=await Promise.all([
      this.db.lead.count({where}),
      this.db.lead.count({where:{...where,status:"PENDING"}}),
      this.db.lead.count({where:{...where,status:"YET_TO_CALL"}}),
@@ -100,8 +100,9 @@ export class LeadsService {
      this.db.lead.count({where:{...where,status:"CALL_NOT_PICKING"}}),
      this.db.lead.count({where:{...where,status:"CALL_BUSY"}}),
      this.db.lead.count({where:{...where,status:"EXPIRED"}}),
+     this.db.lead.count({where:{...where,status:"DORMANT"}}),
    ]);
-   return {total,pending,yetToCall,meetingProcess,decisionPending,agreementPending,followUp,approved,rejected,converted,callNotPicking,callBusy,expired,
+   return {total,pending,yetToCall,meetingProcess,decisionPending,agreementPending,followUp,approved,rejected,converted,callNotPicking,callBusy,expired,dormant,
      conversionRatePercent:total?Math.round(converted/total*10000)/100:0};
  }
  async delete(a:Principal,id:string,version:number){
@@ -448,7 +449,7 @@ export class LeadsService {
        note:stageNote?.trim()||null,
        metadata:{fromStatus:current.status,toStatus:changed.status,version:changed.version,
          ...(changes.temperature!==undefined&&current.temperature!==changed.temperature?{fromTemperature:current.temperature,toTemperature:changed.temperature}:{}),
-         ...(scheduleChanged?{followUpOn:changed.nextFollowUpAt?.toISOString().slice(0,10)??null}:{}),
+         ...(scheduleChanged?{followUpOn:changed.nextFollowUpAt?.toISOString().slice(0,10)??null,previousFollowUpAt:current.nextFollowUpAt?.toISOString()??null}:{}),
          ...(current.status==="MEETING_PROCESS"&&current.meetingAt&&(meetingChanged||meetingOutcome)?{
            meetingEvent:"recorded",scheduledAt:current.meetingAt.toISOString(),meetingType:current.meetingType??"UNSPECIFIED",
            meetingDurationMinutes:current.meetingDurationMinutes??60,

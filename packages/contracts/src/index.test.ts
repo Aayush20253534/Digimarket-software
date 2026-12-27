@@ -153,3 +153,9 @@ it("rejects an overlapping previous service end on renewal",()=>{
  expect(clientRenewSchema.safeParse({...base,previousServiceEndOn:"2026-11-30"}).success).toBe(true);
  expect(clientRenewSchema.safeParse({...base,previousServiceEndOn:"2026-12-05"}).success).toBe(false);
 });
+
+it("validates a reactivatable dormant lead stage",()=>{
+ expect(leadStageSchema.parse("DORMANT")).toBe("DORMANT");
+ expect(leadUpdateSchema.parse({version:1,status:"DORMANT"}).status).toBe("DORMANT");
+ expect(leadListQuerySchema.parse({stage:"DORMANT"}).stage).toBe("DORMANT");
+});

@@ -104,7 +104,7 @@ export const financeBreakdownQuerySchema=z.strictObject({
 export type FinanceBreakdownQuery=z.infer<typeof financeBreakdownQuerySchema>;
 
 // A phone number is all that is required to create a prospect.
-export const leadStageSchema = z.enum(["PENDING","YET_TO_CALL","CALL_NOT_PICKING","CALL_BUSY","FOLLOW_UP","MEETING_PROCESS","DECISION_PENDING","AGREEMENT_PENDING","APPROVED","REJECTED","EXPIRED"]);
+export const leadStageSchema = z.enum(["PENDING","YET_TO_CALL","CALL_NOT_PICKING","CALL_BUSY","FOLLOW_UP","MEETING_PROCESS","DECISION_PENDING","AGREEMENT_PENDING","APPROVED","REJECTED","EXPIRED","DORMANT"]);
 export const leadTemperatureSchema = z.enum(["UNCLASSIFIED","HOT","WARM","COLD"]);
 export type LeadTemperature = z.infer<typeof leadTemperatureSchema>;
 export const followUpListQuerySchema=z.strictObject({
@@ -117,7 +117,7 @@ export const followUpListQuerySchema=z.strictObject({
 export type FollowUpListQuery=z.infer<typeof followUpListQuerySchema>;
 export const meetingTypeSchema=z.enum(["UNSPECIFIED","PHYSICAL","GOOGLE_MEET","PHONE"]);
 export const meetingJoinUrlSchema=z.union([z.literal(""),z.url({protocol:/^https$/}).max(1000).refine(value=>{const u=new URL(value);return u.hostname==="meet.google.com"&&!u.username&&!u.password&&!u.port;},"Enter a valid Google Meet link")]);
-export const meetingOutcomeSchema=z.enum(["RESCHEDULED","NO_SHOW","DECISION_PENDING","AGREEMENT_PENDING","FOLLOW_UP","APPROVED","REJECTED"]);
+export const meetingOutcomeSchema=z.enum(["RESCHEDULED","NO_SHOW","DECISION_PENDING","AGREEMENT_PENDING","FOLLOW_UP","APPROVED","REJECTED","DORMANT"]);
 export const meetingListQuerySchema=z.strictObject({
  cursor:z.uuid().optional(),limit:z.coerce.number().int().min(1).max(100).default(20),
  view:z.enum(["all","overdue","today","upcoming"]).optional(),q:z.string().trim().max(100).optional(),

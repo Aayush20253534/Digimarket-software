@@ -9,7 +9,7 @@ const actor=(permissions:string[]):Principal=>({
 });
 const base={businessName:"Example",contactName:null,phone:null,businessType:"Restaurant",
  location:"Prayagraj",source:"META_LEADS",assignedToId:null,assignee:null,
- nextFollowUpAt:null,createdAt:new Date("2026-10-03T06:00:00Z"),updatedAt:new Date("2026-10-07T07:00:00Z")};
+ nextFollowUpAt:null as Date|null,createdAt:new Date("2026-10-03T06:00:00Z"),updatedAt:new Date("2026-10-07T07:00:00Z")};
 const rows=[
  {...base,id:"lead-approved",status:"APPROVED",convertedClient:{id:"client-1",createdAt:new Date("2026-10-07T06:00:00Z")}},
  {...base,id:"lead-not-converted",status:"APPROVED",source:"COLD_CALL",convertedClient:null},
@@ -93,4 +93,15 @@ describe("Lead Analytics",()=>{
   const result=await subject.csv(actor(["reports.business.read","leads.read"]),query);
   expect(result.csv).toContain("\"'=HYPERLINK");
  });
+});
+
+it("reports dormant leads without counting them as clients or active followups",async()=>{
+ const {subject,findMany}=service();
+ findMany.mockResolvedValueOnce([{...rows[2],status:"DORMANT",nextFollowUpAt:new Date("2026-10-01T06:00:00Z")}]);
+ const result=await subject.report(actor(["reports.business.read","leads.read"]),{...query,stage:"DORMANT"});
+ expect(result.summary.dormant).toBe(1);
+ expect(result.summary.approved).toBe(0);
+ expect(result.summary.converted).toBe(0);
+ expect(result.summary.overdue).toBe(0);
+ expect(result.stages.find(x=>x.name==="DORMANT")?.count).toBe(1);
 });

@@ -17,7 +17,7 @@ type Team={id:string|null;name:string;total:number;approved:number;converted:num
 type ResponseData={
  from:string;to:string;asOf:string;
  summary:{total:number;approved:number;converted:number;approvalRate:number;conversionRate:number;
- meta:number;cold:number;referral:number;meetings:number;decisionPending:number;agreementPending:number;
+ meta:number;cold:number;referral:number;meetings:number;decisionPending:number;agreementPending:number;dormant?:number;
  rejected:number;overdue:number;averageApprovalDays:number|null;approvalTimingSample:number};
  trends:{daily:Count[];weekly:Count[];monthly:Count[]};
  sources:Source[];stages:Count[];funnel:Count[];team:Team[];categories:Count[];locations:Count[];
@@ -29,7 +29,7 @@ type Options={assignees:{id:string;name:string}[];categories:string[];locations:
 const startMonth=()=>reportingPreset("current").from;
 const count=(n:number)=>n.toLocaleString("en-IN");
 const label=(v:string)=>v==="META_LEADS"?"Meta Leads":v==="COLD_CALL"?"Cold Call":
- v==="REFERRAL"?"Referral":v==="OTHER"?"Other":v.replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase());
+ v==="REFERRAL"?"Referral":v==="DORMANT"?"Dormant Leads":v==="OTHER"?"Other":v.replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase());
 const date=(value:string|null)=>value?new Date(value).toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"}):"Not set";
 const pct=(n:number)=>n.toLocaleString("en-IN",{maximumFractionDigits:2})+"%";
 const getError=(e:unknown)=>e instanceof Error?e.message:"Lead analytics unavailable";
@@ -150,7 +150,7 @@ export default function LeadBreakdownPage(){
   ["Decision pending",report.summary.decisionPending,"Current stage"],["Agreement pending",report.summary.agreementPending,"Current stage"],
   ["Approved",report.summary.approved,"Current approved stage"],["Client converted",report.summary.converted,"Approved with linked client"],
   ["Approval rate",pct(report.summary.approvalRate),"Approved / total"],["Client conversion rate",pct(report.summary.conversionRate),"Converted / total"],
-  ["Rejected",report.summary.rejected,"Current stage"],["Overdue follow-ups",report.summary.overdue,"Open leads, as of now"],
+  ["Dormant Leads",report.summary.dormant??0,"Current stage; reactivatable"],["Rejected",report.summary.rejected,"Current stage"],["Overdue follow-ups",report.summary.overdue,"Open leads, as of now"],
  ]:[];
  if(!session)return <Spinner label="Checking reporting access…"/>;
  if(!allowed)return <Notice kind="error">Business reporting and lead reading permissions are required.</Notice>;
@@ -170,7 +170,7 @@ export default function LeadBreakdownPage(){
      <option value="">All sources</option><option value="META_LEADS">Meta Leads</option><option value="COLD_CALL">Cold Calls</option><option value="REFERRAL">Referral</option><option value="OTHER">Other</option>
     </select></label>
     <label>Status<select aria-label="Lead stage filter" value={stage} onChange={e=>{setStage(e.target.value);setPage(1);}}>
-     <option value="">All statuses</option>{["PENDING","YET_TO_CALL","CALL_NOT_PICKING","CALL_BUSY","FOLLOW_UP","MEETING_PROCESS","DECISION_PENDING","AGREEMENT_PENDING","APPROVED","REJECTED","EXPIRED","NEW","CONTACTED","QUALIFIED","PROPOSAL","WON","LOST"].map(v=><option key={v} value={v}>{label(v)}</option>)}
+     <option value="">All statuses</option>{["PENDING","YET_TO_CALL","CALL_NOT_PICKING","CALL_BUSY","FOLLOW_UP","MEETING_PROCESS","DECISION_PENDING","AGREEMENT_PENDING","APPROVED","REJECTED","EXPIRED","DORMANT","NEW","CONTACTED","QUALIFIED","PROPOSAL","WON","LOST"].map(v=><option key={v} value={v}>{label(v)}</option>)}
     </select></label>
     <label>Assignee<select aria-label="Lead assignee filter" value={owner} onChange={e=>{setOwner(e.target.value);setPage(1);}}>
      <option value="">All assignees</option>{options?.assignees.map(v=><option key={v.id} value={v.id}>{v.name}</option>)}

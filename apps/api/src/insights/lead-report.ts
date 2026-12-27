@@ -8,7 +8,7 @@ export type LeadAnalyticsQuery={
  assignedToId?:string;businessType?:string;location?:string;q?:string;
  page:number;limit:number;
 };
-const STAGES=["YET_TO_CALL","PENDING","CALL_NOT_PICKING","CALL_BUSY","FOLLOW_UP","MEETING_PROCESS","DECISION_PENDING","AGREEMENT_PENDING","APPROVED","REJECTED","EXPIRED"];
+const STAGES=["YET_TO_CALL","PENDING","CALL_NOT_PICKING","CALL_BUSY","FOLLOW_UP","MEETING_PROCESS","DECISION_PENDING","AGREEMENT_PENDING","APPROVED","REJECTED","EXPIRED","DORMANT"];
 const ACTIVE=new Set(["PENDING","YET_TO_CALL","CALL_NOT_PICKING","CALL_BUSY","FOLLOW_UP","MEETING_PROCESS","DECISION_PENDING","AGREEMENT_PENDING","NEW","CONTACTED","QUALIFIED","PROPOSAL"]);
 const percentage=(part:number,total:number)=>total?Math.round(part/total*10000)/100:0;
 const isoDay=agencyToday;
@@ -142,6 +142,7 @@ export class LeadAnalyticsService{
     meta:sources[0].total,cold:sources[1].total,referral:sources[2].total,meetings:funnel[1].count,
     decisionPending:stages.find(x=>x.name==="DECISION_PENDING")?.count??0,
     agreementPending:stages.find(x=>x.name==="AGREEMENT_PENDING")?.count??0,
+    dormant:stages.find(x=>x.name==="DORMANT")?.count??0,
     rejected:stages.find(x=>x.name==="REJECTED")?.count??0,
     overdue,averageApprovalDays,approvalTimingSample:ages.length},
    trends:{daily:trend("daily"),weekly:trend("weekly"),monthly:trend("monthly")},

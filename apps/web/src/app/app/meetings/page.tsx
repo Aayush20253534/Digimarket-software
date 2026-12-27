@@ -19,7 +19,7 @@ type HistoryResult={items:EventRow[];total:number;nextCursor:string|null};
 const temps:LeadTemperature[]=["UNCLASSIFIED","HOT","WARM","COLD"];
 const tempLabels:Record<LeadTemperature,string>={UNCLASSIFIED:"Unclassified",HOT:"Hot",WARM:"Warm",COLD:"Cold"};
 const kindLabels:Record<Kind,string>={UNSPECIFIED:"Not specified",PHYSICAL:"Physical meeting",GOOGLE_MEET:"Google Meet",PHONE:"Phone call"};
-const outcomeLabels:Record<Outcome,string>={RESCHEDULED:"Reschedule meeting",NO_SHOW:"Client did not attend",DECISION_PENDING:"Decision pending",AGREEMENT_PENDING:"Agreement pending",FOLLOW_UP:"Further follow-up",APPROVED:"Approved",REJECTED:"Rejected"};
+const outcomeLabels:Record<Outcome,string>={RESCHEDULED:"Reschedule meeting",NO_SHOW:"Client did not attend",DECISION_PENDING:"Decision pending",AGREEMENT_PENDING:"Agreement pending",FOLLOW_UP:"Further follow-up",APPROVED:"Approved",REJECTED:"Rejected",DORMANT:"Dormant Leads"};
 const bucketLabels:Record<Bucket,string>={all:"Total",overdue:"Outcome overdue",today:"Remaining today",upcoming:"Upcoming"};
 const dayMs=86400000;
 const datePlus=(day:string,n:number)=>new Date(new Date(day+"T12:00:00Z").getTime()+n*dayMs).toISOString().slice(0,10);

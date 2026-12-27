@@ -769,6 +769,7 @@
 .aw-workspace [data-aw-module="leads"] .aw-crm-cycle-context{font-size:12px;line-height:1.4;color:var(--ui-muted);}
 .aw-workspace [data-aw-module="leads"] .aw-crm-quick-metrics{grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));}
 @media(max-width:640px){.aw-workspace [data-aw-module="leads"] .aw-crm-cycle-select{flex:1 1 230px;}.aw-workspace [data-aw-module="leads"] .aw-crm-cycle-select .field{flex:1;width:0;}.aw-workspace [data-aw-module="leads"] .aw-crm-cycle-context{flex-basis:100%;}}
+.aw-workspace [data-aw-module="leads"] .aw-status-dormant{background:#273249!important;color:#c5d5f4!important;border:1px solid #546786!important;}
 .aw-workspace [data-aw-module="leads"] .aw-status-expired{background:var(--stage-neutral-bg)!important;color:var(--stage-neutral-fg)!important;border:1px solid var(--stage-neutral-border)!important;}
 
 /* Temperature is independent of sales stage; keep the register compact. */
