@@ -60,7 +60,7 @@ async function workspace(page: Page, role = "FOUNDER") {
       data = [{id:"user",displayName:"Test User",loginId:"test",status:"ACTIVE"},{id:"account-a",displayName:"Account Alpha",loginId:"alpha",status:"ACTIVE"},{id:"account-b",displayName:"Account Beta",loginId:"beta",status:"SUSPENDED"}];
     else if (path.startsWith("/finance/personal-entries/") && path.endsWith("/summary")) {
       const alpha=path.includes("account-a");
-      data={postedIncome:alpha?"1800":"750",postedTotalExpense:"100",netOperatingMoney:alpha?"1700":"650",pendingIncome:"0",pendingExpense:"15",breakdown:{OTHER:"25",SELF_ADS:"25",CLIENT_ADS:"25",SALARY:"25"}};
+      data={postedIncome:alpha?"1800":"750",postedTotalExpense:"100",netOperatingMoney:alpha?"1700":"650",pendingIncome:"0",pendingExpense:"15",settlementReceived:alpha?"150":"0",settlementSent:alpha?"5":"50",netAfterSettlements:alpha?"1845":"600",breakdown:{OTHER:"25",SELF_ADS:"25",CLIENT_ADS:"25",SALARY:"25"}};
     } else if(path.startsWith("/finance/personal-entries/")&&path.endsWith("/activity")) {
       const alpha=path.includes("account-a");
       data={items:[{id:alpha?"alpha-expense":"beta-income",type:alpha?"CLIENT_ADS":"INCOME",category:alpha?"Alpha client ads":"Beta service income",date:"2026-11-01",person:"",client:"",description:"",amount:"25",status:"POSTED",method:"UPI",direction:alpha?"OUTGOING":"INCOMING",reversal:false}],total:1,page:1,limit:25};
@@ -377,6 +377,7 @@ test("Super Admin can switch personal finance accounts without changing login or
   await picker.selectOption("account-a");
   await expect(page.getByRole("heading",{name:"Account Alpha · Personal entries"})).toBeVisible();
   await expect(page.getByText("Alpha client ads",{exact:true})).toBeVisible();
+  await expect(page.getByLabel("Settlement reconciliation")).toContainText("₹1,845.00");
   await expect(page.getByRole("combobox",{name:"Transaction type"})).toHaveValue("ALL");
   await page.getByRole("combobox",{name:"Transaction type"}).selectOption("CLIENT_ADS");
   await expect.poll(()=>calls.some(c=>c.path==="/finance/personal-entries/account-a/activity"&&c.query.get("type")==="CLIENT_ADS")).toBe(true);
@@ -384,6 +385,7 @@ test("Super Admin can switch personal finance accounts without changing login or
   await picker.selectOption("account-b");
   await expect(page.getByRole("heading",{name:"Account Beta · Personal entries"})).toBeVisible();
   await expect(page.getByText("Beta service income",{exact:true})).toBeVisible();
+  await expect(page.getByLabel("Settlement reconciliation")).toContainText("₹600.00");
   await expect(page.getByText("Alpha client ads",{exact:true})).toHaveCount(0);
   await page.getByRole("button",{name:"Agency totals & register",exact:true}).click();
   await expect(picker).toHaveCount(0);

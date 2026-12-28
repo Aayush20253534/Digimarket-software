@@ -64,15 +64,32 @@ export class TotalExpenseService {
     const subject = await this.personalAccount(a, userId);
     const from = new Date(period.from + "T00:00:00Z"), to = new Date(period.to + "T00:00:00Z");
     return this.db.$transaction(async tx => {
-      const [summary, pending] = await Promise.all([
+      const settlementScope = { organizationId: a.organizationId, voidedAt: null,
+        occurredOn: { gte: from, lte: to } };
+      const [summary, pending, incoming, outgoing] = await Promise.all([
         this.readSummary(tx, a, { ...period, view: "mine" }, subject),
         tx.financialTransaction.groupBy({
           by: ["kind"], where: { organizationId: a.organizationId, enteredById: subject,
             status: "PENDING", occurredOn: { gte: from, lte: to } }, _sum: { amount: true },
         }),
+        // Aggregate the entire inclusive period, not the paginated activity list.
+        // Only live transfers affect the selected person's movement.
+        tx.internalSettlement.aggregate({
+          where: { ...settlementScope, recipientId: subject }, _sum: { amount: true },
+        }),
+        tx.internalSettlement.aggregate({
+          where: { ...settlementScope, senderId: subject }, _sum: { amount: true },
+        }),
       ]);
       const sum = (kind: "INCOME" | "EXPENSE") => money(pending.find(row => row.kind === kind)?._sum.amount ?? "0");
-      return { ...summary, pendingIncome: sum("INCOME"), pendingExpense: sum("EXPENSE") };
+      const received = incoming._sum.amount ?? new Prisma.Decimal(0);
+      const sent = outgoing._sum.amount ?? new Prisma.Decimal(0);
+      // Do not turn a transfer into revenue/expense or change agency totals.
+      // This is the selected-period movement, not a carried-forward bank balance.
+      return { ...summary, pendingIncome: sum("INCOME"), pendingExpense: sum("EXPENSE"),
+        settlementReceived: money(received), settlementSent: money(sent),
+        netAfterSettlements: money(new Prisma.Decimal(summary.netOperatingMoney).plus(received).minus(sent)),
+      };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
   }
 

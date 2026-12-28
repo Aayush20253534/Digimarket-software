@@ -8,7 +8,10 @@ import { money, useFinanceWindow } from "./shared";
 import type { TotalExpenseSummary } from "./total-expenses";
 
 export type PersonalAccount = { id: string; displayName: string; loginId: string; status: string };
-type Summary = TotalExpenseSummary & { pendingIncome: string; pendingExpense: string };
+type Summary = TotalExpenseSummary & {
+  pendingIncome: string; pendingExpense: string;
+  settlementReceived?: string; settlementSent?: string; netAfterSettlements?: string;
+};
 
 export function PersonalAccountPicker({selected,onChange,refresh}: {
   selected: PersonalAccount | null; onChange: (account: PersonalAccount | null) => void; refresh: number;
@@ -58,11 +61,24 @@ export function PersonalAccountReview({account}:{account:PersonalAccount}) {
     <Notice>Viewing this account does not change your login, agency totals, or the original entries. Salary expenses show funding attributable to this account; internal settlements are shown separately.</Notice>
     {error&&<Notice kind="error">{error}</Notice>}
     {!summary&&!error&&<Spinner label="Loading account totals…"/>}
-    {summary&&<><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    {summary&&<><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="Settlement reconciliation">
+      <article className="rounded-xl border border-violet-500/40 bg-violet-500/10 p-4">
+        <p className="text-sm text-slate-400">Net after internal settlements</p>
+        <strong className="block mt-2 text-2xl">{money(summary.netAfterSettlements)}</strong>
+        <p className="text-xs text-slate-400 mt-2">Selected period movement, not carried-forward balance</p>
+      </article>
+      {([
+        ["Operating net before settlements",summary.netOperatingMoney],
+        ["Internal settlements received",summary.settlementReceived],
+        ["Internal settlements sent",summary.settlementSent],
+      ] as const).map(([label,value])=><article key={label} className="rounded-xl border border-slate-700/50 bg-slate-900/20 p-4"><p className="text-sm text-slate-400">{label}</p><strong className="block mt-2 text-xl">{money(value)}</strong></article>)}
+    </div>
+    <p className="text-sm text-slate-400">Operating net + settlements received − settlements sent. Only posted transfers count; they are not income or expenses.</p>
+    {summary.netAfterSettlements===undefined&&<Notice>Settlement totals are not available until the matching backend revision is deployed.</Notice>}
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
       {([
         ["Posted income",summary.postedIncome],
         ["Posted total expenses",summary.postedTotalExpense],
-        ["Operating net (before settlements)",summary.netOperatingMoney],
         ["Pending income",summary.pendingIncome],
         ["Pending expenses",summary.pendingExpense],
         ["Operating expenses",summary.breakdown.OTHER],

@@ -200,9 +200,15 @@ export async function verifyTotalExpenses(db: PrismaClient) {
   assert.equal(firstReview.postedTotalExpense, "1190.0000");
   assert.equal(firstReview.pendingExpense, "900.0000");
   assert.equal(firstReview.breakdown.SALARY, "100.0000");
+  assert.equal(firstReview.settlementReceived, "0.0000");
+  assert.equal(firstReview.settlementSent, "25.0000");
+  assert.equal(firstReview.netAfterSettlements, "-215.0000");
   const secondReview = await report.personalSummary(superAdmin, second.userId, q);
   assert.equal(secondReview.postedIncome, "0.0000");
   assert.equal(secondReview.postedTotalExpense, "225.0000");
+  assert.equal(secondReview.settlementReceived, "25.0000");
+  assert.equal(secondReview.settlementSent, "0.0000");
+  assert.equal(secondReview.netAfterSettlements, "-200.0000");
   // An attempted view=all override must still be restricted to the chosen user.
   const switched = await report.personalActivity(superAdmin, second.userId, activityQuery);
   assert.equal(switched.items.find(row => row.type === "SETTLEMENT")?.direction, "INCOMING");
@@ -351,6 +357,15 @@ export async function verifyTotalExpenses(db: PrismaClient) {
     422,
   );
   assert.equal((await request(app).get(url)).status, 401);
+  // Voided and outside-period settlements stay in historical storage but never
+  // affect a selected period's net; a fresh read must use the complete ledger.
+  const settlementBefore=await report.personalSummary(superAdmin,second.userId,q);
+  await db.internalSettlement.createMany({data:[
+    {organizationId:org.id,senderId:f.userId,recipientId:second.userId,amount:"999",occurredOn:new Date(q.from),method:"UPI",
+      idempotencyKey:randomUUID(),voidedAt:new Date("2026-11-02"),voidedById:f.userId,voidReason:"Test void"},
+    {organizationId:org.id,senderId:second.userId,recipientId:f.userId,amount:"500",occurredOn:new Date("2026-11-22"),method:"UPI",idempotencyKey:randomUUID()},
+  ]});
+  assert.deepEqual(await report.personalSummary(superAdmin,second.userId,q),settlementBefore);
   console.log(
     "Total expense integration passed: complete totals, split salaries, reversals, cycles, pagination/export and privacy",
   );
