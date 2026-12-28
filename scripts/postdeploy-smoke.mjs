@@ -30,4 +30,9 @@ await check(web+"/api/v1/notes",r=>r.status===401,"Frontend Notes proxy matches 
 await check(web+"/api/v1/finance/cycle-balance?view=mine&from=2026-11-22&to=2026-12-21",r=>r.status===401,"Frontend Finance balance proxy matches backend deployment");
 await check(web+"/api/v1/finance/client-ad-spend/mine?from=2026-11-22&to=2026-12-21",r=>r.status===401,"Frontend personal client ad proxy matches backend");
 await check(web+"/api/v1/finance/internal-settlements/all?from=2026-11-22&to=2026-12-21",r=>r.status===401,"Frontend all-founder settlements proxy matches backend");
+const personalTestId="00000000-0000-4000-8000-000000000001";
+for(const path of ["accounts",personalTestId+"/summary",personalTestId+"/activity",personalTestId+"/activity/export"]){
+  await check(api+"/api/v1/finance/personal-entries/"+path,r=>r.status===401,"Backend personal entries authorization: "+path);
+  await check(web+"/api/v1/finance/personal-entries/"+path,r=>r.status===401,"Frontend personal entries gateway: "+path);
+}
 console.info("Production anonymous smoke passed. Authenticated journeys and worker state require protected operational checks.");

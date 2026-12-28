@@ -55,6 +55,7 @@ const endpoints: Record<string, string[]> = {
   "finance/cycle-close": ["POST"],
   "finance/reversals": ["POST"],
   "finance/category-summary": ["GET"],
+  "finance/personal-entries/accounts": ["GET"],
   "finance/activity": ["GET"],
   "finance/activity/export": ["GET"],
   "finance/total-expenses": ["GET"],
@@ -126,6 +127,7 @@ const endpoints: Record<string, string[]> = {
 };
 const folderArchivePattern=/^asset-folders\/[0-9a-fA-F-]{36}\/download$/;
 const folderDetailPattern=/^asset-folders\/[0-9a-fA-F-]{36}$/;
+const financePersonalEntryPattern=/^finance\/personal-entries\/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\/(?:summary|activity(?:\/export)?)$/;
 const financeProofPattern=/^finance\/entries\/[0-9a-fA-F-]{36}\/proof$/;
 const assetOrganizePattern=/^assets\/[0-9a-fA-F-]{36}\/organize$/;
 const messageReadPattern=/^messages\/read\/[0-9a-fA-F-]{36}$/;
@@ -208,6 +210,7 @@ function permitted(path: string, method: string): boolean {
   if(messageReadPattern.test(path))return method==="POST";
   if(messageNotePattern.test(path))return method==="GET";
   if(messageSavePattern.test(path))return method==="POST";
+  if(financePersonalEntryPattern.test(path))return method==="GET";
   if(financeProofPattern.test(path))return method==="GET";
   if(/^finance\/entries\/[0-9a-fA-F-]{36}\/edit$/.test(path))return method==="GET";
   if(folderArchivePattern.test(path))return method==="POST";
@@ -327,6 +330,9 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
 
   const base = process.env.API_INTERNAL_URL ?? "http://127.0.0.1:4000";
   const url = new URL("/api/v1/" + path, base);
+  if(financePersonalEntryPattern.test(path)){
+    for(const key of ["from","to","type","status","page","limit","q"]){const value=request.nextUrl.searchParams.get(key);if(value!==null)url.searchParams.set(key,value);}
+  }
   if(["finance/cycle-balance","finance/recurring-income","finance/entries","finance/export","finance/summary","finance/internal-settlements/mine","finance/internal-settlements/all","finance/client-ad-spend/mine","finance/activity","finance/activity/export","finance/total-expenses","finance/total-expenses/summary","finance/total-expenses/export","finance/register","finance/register/export","finance/category-summary","finance/accounts","finance/account-history","finance/unassigned","finance/client-funds","finance/client-funds/history","finance/transfers","finance/cycle-review"].includes(path)){
     for(const key of ["from","to","view","scope","funding","kind","type","status","categoryId","accountId","clientId","page","limit","q"]){const value=request.nextUrl.searchParams.get(key);if(value!==null)url.searchParams.set(key,value);}
   }
@@ -530,7 +536,7 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
     // deployment mismatch instead of misleading users with "Route not found".
     if (response.status===404 && (path==="notes" || noteDetailPattern.test(path)
       || path==="finance/cycle-state" || path==="finance/cycle-confirmation" || path==="finance/cycle-close-simple" || path==="finance/recurring-income" || path==="finance/assignees" || path==="finance/cycle-balance" || path==="finance/internal-settlements/mine" || path==="finance/internal-settlements/all" || path==="finance/client-ad-spend/mine" || path==="finance/expenses/mine"
-      || financeEntryDetailPattern.test(path))) {
+      || path==="finance/personal-entries/accounts" || financePersonalEntryPattern.test(path) || financeEntryDetailPattern.test(path))) {
       const payload=await response.clone().json().catch(()=>null) as
         {error?:{code?:string;message?:string};meta?:{requestId?:string}} | null;
       if(payload?.error?.code==="NOT_FOUND" && payload.error.message==="Route not found"

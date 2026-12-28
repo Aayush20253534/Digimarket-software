@@ -397,3 +397,17 @@ test("non-super-admin personal finance view exposes no account selector",async({
   await expect(page.getByRole("button",{name:"My entries",exact:true})).toBeVisible();
   await expect(page.getByRole("combobox",{name:"Personal finance account"})).toHaveCount(0);
 });
+
+// Unlike browser-route mocks, APIRequestContext traverses the actual Next.js gateway
+// to the backend. Check that all review-only paths are independently allowlisted.
+test("personal account review routes pass through the real gateway and reject anonymous access",async({request})=>{
+  const base="/api/v1/finance/personal-entries/";
+  const id="00000000-0000-4000-8000-000000000001";
+  const filters="?from=2026-10-22&to=2026-11-21&type=EXPENSE&status=POSTED&page=1&limit=25";
+  for(const path of ["accounts",id+"/summary",id+"/activity",id+"/activity/export"]){
+    expect((await request.get(base+path+filters)).status()).toBe(401);
+    expect((await request.post(base+path,{data:{}})).status()).toBe(404);
+  }
+  expect((await request.get(base+"not-a-uuid/activity")).status()).toBe(404);
+  expect((await request.get(base+id+"/unknown")).status()).toBe(404);
+});
