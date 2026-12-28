@@ -191,6 +191,48 @@ export async function verifyTotalExpenses(db: PrismaClient) {
   assert.equal((await report.activity({...f,organizationId:other.id},activityQuery)).total,0);
   await assert.rejects(()=>report.activity(employee,activityQuery),(e:unknown)=>(e as {status:number}).status===403);
   assert.deepEqual(await report.summary(f,q),expected,"settlements do not affect expense or income totals");
+  // Review mode is a read-only Super Admin scope; not account impersonation.
+  const superAdmin = principal(users[2].id, ["SUPER_ADMIN"]);
+  const accounts = await report.personalAccounts(superAdmin);
+  assert.deepEqual(new Set(accounts.map(item => item.id)), new Set(users.map(user => user.id)));
+  const firstReview = await report.personalSummary(superAdmin, f.userId, q);
+  assert.equal(firstReview.postedIncome, "1000.0000");
+  assert.equal(firstReview.postedTotalExpense, "1190.0000");
+  assert.equal(firstReview.pendingExpense, "900.0000");
+  assert.equal(firstReview.breakdown.SALARY, "100.0000");
+  const secondReview = await report.personalSummary(superAdmin, second.userId, q);
+  assert.equal(secondReview.postedIncome, "0.0000");
+  assert.equal(secondReview.postedTotalExpense, "225.0000");
+  // An attempted view=all override must still be restricted to the chosen user.
+  const switched = await report.personalActivity(superAdmin, second.userId, activityQuery);
+  assert.equal(switched.items.find(row => row.type === "SETTLEMENT")?.direction, "INCOMING");
+  assert.equal(switched.items.find(row => row.type === "SALARY")?.amount, "150.0000");
+  assert.ok(!switched.items.some(row => row.type === "INCOME" || row.type === "CLIENT_ADS"));
+  assert.ok(!JSON.stringify(switched).includes("Confidential payroll note"));
+  assert.ok(!JSON.stringify(switched).includes(salary.id));
+  const expensesOnly = await report.personalActivity(superAdmin,f.userId,{...activityQuery,type:"EXPENSE"});
+  assert.ok(expensesOnly.items.length>0);
+  assert.ok(expensesOnly.items.every(row=>!["INCOME","SETTLEMENT"].includes(row.type)));
+  const switchedExport = await report.exportPersonalActivity(superAdmin, f.userId, activityQuery);
+  assert.ok(switchedExport.csv.includes("800.0000"));
+  assert.ok(!switchedExport.csv.includes("Confidential payroll note"));
+  assert.ok(!switchedExport.csv.includes(salary.id));
+  for (const role of [f, admin, employee]) {
+    await assert.rejects(() => report.personalAccounts(role), {status:403});
+    await assert.rejects(() => report.personalSummary(role, f.userId, q), {status:403});
+    await assert.rejects(() => report.personalActivity(role, f.userId, activityQuery), {status:403});
+    await assert.rejects(() => report.exportPersonalActivity(role, f.userId, activityQuery), {status:403});
+  }
+  await assert.rejects(() => report.personalActivity({...superAdmin,organizationId:other.id}, f.userId, activityQuery), {status:404});
+  // Verify the actual authenticated route contract, not only service calls.
+  const reviewApp = createApp([], {database:db,config:{},authenticate:async()=>superAdmin} as unknown as AuthService);
+  const routeQuery = new URLSearchParams({from:q.from,to:q.to,view:"all"});
+  const reviewResponse = await request(reviewApp).get("/api/v1/finance/personal-entries/"+second.userId+"/summary?"+routeQuery).set("Authorization","Bearer test");
+  assert.equal(reviewResponse.status,200);
+  assert.equal(reviewResponse.body.data.postedTotalExpense,"225.0000");
+  const deniedApp = createApp([], {database:db,config:{},authenticate:async()=>employee} as unknown as AuthService);
+  assert.equal((await request(deniedApp).get("/api/v1/finance/personal-entries/"+f.userId+"/activity?"+routeQuery).set("Authorization","Bearer test")).status,403);
+
   const all = await report.records(f, q);
   assert.deepEqual(all.summary, expected);
   assert.equal(all.matchingAmount, expected.postedTotalExpense);

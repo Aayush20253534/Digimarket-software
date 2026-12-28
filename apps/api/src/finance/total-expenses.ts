@@ -1,7 +1,7 @@
 import { Prisma, type PrismaClient } from "@digimarket/db";
 import type { ReportingPeriod } from "@digimarket/contracts";
 import type { Principal } from "../auth/service";
-import { forbidden } from "../auth/errors";
+import { AuthError, forbidden } from "../auth/errors";
 import { isFounder } from "../approvals/founder";
 
 export type ExpenseType = "OTHER" | "SELF_ADS" | "CLIENT_ADS" | "SALARY";
@@ -12,8 +12,8 @@ export type TotalExpenseQuery = ReportingPeriod & {
   q: string;
   type: "ALL" | ExpenseType;
 };
-export type ActivityQuery=Omit<TotalExpenseQuery,"type">&{type:"ALL"|ExpenseType|"INCOME"|"SETTLEMENT";status:"ALL"|"POSTED"|"PENDING"|"REJECTED"|"CANCELLED"};
-type ActivityRow=Omit<ExpenseRow,"type">&{type:Exclude<ActivityQuery["type"],"ALL">;status:string;method:string;direction:string};
+export type ActivityQuery=Omit<TotalExpenseQuery,"type">&{type:"ALL"|ExpenseType|"INCOME"|"EXPENSE"|"SETTLEMENT";status:"ALL"|"POSTED"|"PENDING"|"REJECTED"|"CANCELLED"};
+type ActivityRow=Omit<ExpenseRow,"type">&{type:Exclude<ActivityQuery["type"],"ALL"|"EXPENSE">;status:string;method:string;direction:string};
 type ExpenseRow = {
   id: string;
   date: Date;
@@ -34,7 +34,60 @@ const csvCell = (value: string) =>
 export class TotalExpenseService {
   constructor(private readonly db: PrismaClient) {}
 
-  private source(a: Principal, q: ReportingPeriod & { view: "mine" | "all" }, resetAt: Date | null = null) {
+  // Cross-account inspection is a read-only super-admin capability. Never
+  // replace the authenticated principal or pass the selected ID to mutations.
+  private requirePersonalReview(a: Principal) {
+    if (!a.roles.includes("SUPER_ADMIN") || !a.permissions.has("finance.read.all") ||
+      !a.permissions.has("finance.entry.read.own")) throw forbidden();
+  }
+
+  async personalAccounts(a: Principal) {
+    this.requirePersonalReview(a);
+    return this.db.user.findMany({
+      where: { organizationId: a.organizationId },
+      select: { id: true, displayName: true, loginId: true, status: true },
+      orderBy: [{ displayName: "asc" }, { id: "asc" }],
+    });
+  }
+
+  private async personalAccount(a: Principal, userId: string) {
+    this.requirePersonalReview(a);
+    const account = await this.db.user.findFirst({
+      where: { id: userId, organizationId: a.organizationId },
+      select: { id: true },
+    });
+    if (!account) throw new AuthError(404, "NOT_FOUND", "Finance account not found");
+    return account.id;
+  }
+
+  async personalSummary(a: Principal, userId: string, period: ReportingPeriod) {
+    const subject = await this.personalAccount(a, userId);
+    const from = new Date(period.from + "T00:00:00Z"), to = new Date(period.to + "T00:00:00Z");
+    return this.db.$transaction(async tx => {
+      const [summary, pending] = await Promise.all([
+        this.readSummary(tx, a, { ...period, view: "mine" }, subject),
+        tx.financialTransaction.groupBy({
+          by: ["kind"], where: { organizationId: a.organizationId, enteredById: subject,
+            status: "PENDING", occurredOn: { gte: from, lte: to } }, _sum: { amount: true },
+        }),
+      ]);
+      const sum = (kind: "INCOME" | "EXPENSE") => money(pending.find(row => row.kind === kind)?._sum.amount ?? "0");
+      return { ...summary, pendingIncome: sum("INCOME"), pendingExpense: sum("EXPENSE") };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+  }
+
+  async personalActivity(a: Principal, userId: string, q: ActivityQuery) {
+    const subject = await this.personalAccount(a, userId);
+    return this.readActivity(a, { ...q, view: "mine" }, subject);
+  }
+
+  async exportPersonalActivity(a: Principal, userId: string, q: ActivityQuery) {
+    const subject = await this.personalAccount(a, userId);
+    const result = await this.readActivityExport(a, { ...q, view: "mine" }, subject);
+    return { ...result, filename: "personal-finance-" + subject + "-" + q.from + "-" + q.to + ".csv" };
+  }
+
+  private source(a: Principal, q: ReportingPeriod & { view: "mine" | "all" }, resetAt: Date | null = null, subject = a.userId) {
     if (!a.permissions.has(q.view === "all" ? "finance.read.all" : "finance.entry.read.own"))
       throw forbidden();
     const from = new Date(q.from + "T00:00:00Z"),
@@ -49,7 +102,7 @@ export class TotalExpenseService {
     // In Agency, each payment appears once even when several founders funded it.
     const salaries =
       q.view === "mine"
-        ? Prisma.sql`SELECT 'salary:' || p.id::text AS id, p."paidOn" AS date, 'SALARY'::text AS type,
+        ? Prisma.sql`SELECT ${subject !== a.userId && !isFounder(a) ? Prisma.sql`'salary-funding:' || md5(p.id::text || ${subject}::text)` : Prisma.sql`'salary:' || p.id::text`} AS id, p."paidOn" AS date, 'SALARY'::text AS type,
           'Salary'::text AS category, ${isFounder(a) ? Prisma.sql`u."displayName"` : Prisma.sql`''::text`} AS person,
           ''::text AS client, ${isFounder(a) ? Prisma.sql`COALESCE(p.note, 'Salary funded')` : Prisma.sql`'Salary funded'::text`} AS description,
           SUM(f.amount) AS amount, p."reversesId" IS NOT NULL AS reversal
@@ -57,7 +110,7 @@ export class TotalExpenseService {
         JOIN "SalaryFundingAccount" account ON account.id=f."accountId"
         JOIN "User" u ON u.id=p."recipientUserId"
         WHERE p."organizationId"=${a.organizationId}::uuid AND account."organizationId"=${a.organizationId}::uuid
-          AND account."founderUserId"=${a.userId}::uuid AND p.status='PAID' AND p."paidOn" BETWEEN ${from} AND ${to}
+          AND account."founderUserId"=${subject}::uuid AND p.status='PAID' AND p."paidOn" BETWEEN ${from} AND ${to}
           ${afterSettlementSalary}
         GROUP BY p.id, u."displayName"`
         : isFounder(a)
@@ -80,7 +133,7 @@ export class TotalExpenseService {
       JOIN "User" u ON u.id=t."enteredById" LEFT JOIN "Client" client ON client.id=t."clientId"
       WHERE t."organizationId"=${a.organizationId}::uuid AND t.kind='EXPENSE' AND t.status='POSTED'
         AND t."occurredOn" BETWEEN ${from} AND ${to}
-        ${q.view === "mine" ? Prisma.sql`AND t."enteredById"=${a.userId}::uuid` : Prisma.empty}
+        ${q.view === "mine" ? Prisma.sql`AND t."enteredById"=${subject}::uuid` : Prisma.empty}
         ${afterSettlementExpense}
       UNION ALL ${salaries}
     )`;
@@ -88,19 +141,19 @@ export class TotalExpenseService {
 
   // Read-only classification across the existing ledgers. The expense CTE
   // remains the single source for posted salary attribution and payroll privacy.
-  private activitySource(a:Principal,q:ActivityQuery){
+  private activitySource(a:Principal,q:ActivityQuery,subject = a.userId,personalReview = false){
     const from=new Date(q.from+"T00:00:00Z"),to=new Date(q.to+"T00:00:00Z");
-    const scope=q.view==="mine"?Prisma.sql`AND t."enteredById"=${a.userId}::uuid`:Prisma.empty;
-    const settlements=q.view==="all"||isFounder(a)?Prisma.sql`
+    const scope=q.view==="mine"?Prisma.sql`AND t."enteredById"=${subject}::uuid`:Prisma.empty;
+    const settlements=q.view==="all"||isFounder(a)||personalReview?Prisma.sql`
       UNION ALL SELECT 'settlement:'||s.id::text,s."occurredOn",'SETTLEMENT'::text,'Internal settlement'::text,
         concat(sender."displayName",' → ',recipient."displayName"),''::text,COALESCE(s.note,''),s.amount,false,
         CASE WHEN s."voidedAt" IS NULL THEN 'POSTED' ELSE 'CANCELLED' END,s.method::text,
-        ${q.view==="mine"?Prisma.sql`CASE WHEN s."senderId"=${a.userId}::uuid THEN 'OUTGOING' ELSE 'INCOMING' END`:Prisma.sql`'TRANSFER'::text`}
+        ${q.view==="mine"?Prisma.sql`CASE WHEN s."senderId"=${subject}::uuid THEN 'OUTGOING' ELSE 'INCOMING' END`:Prisma.sql`'TRANSFER'::text`}
       FROM "InternalSettlement" s JOIN "User" sender ON sender.id=s."senderId" JOIN "User" recipient ON recipient.id=s."recipientId"
       WHERE s."organizationId"=${a.organizationId}::uuid AND s."occurredOn" BETWEEN ${from} AND ${to}
-        ${q.view==="mine"?Prisma.sql`AND (s."senderId"=${a.userId}::uuid OR s."recipientId"=${a.userId}::uuid)`:Prisma.empty}
+        ${q.view==="mine"?Prisma.sql`AND (s."senderId"=${subject}::uuid OR s."recipientId"=${subject}::uuid)`:Prisma.empty}
     `:Prisma.empty;
-    return Prisma.sql`${this.source(a,q)}, activity AS (
+    return Prisma.sql`${this.source(a,q,null,subject)}, activity AS (
       SELECT e.*, 'POSTED'::text AS status, COALESCE(t.method::text,'') AS method,'OUTGOING'::text AS direction
         FROM expenses e LEFT JOIN "FinancialTransaction" t ON e.id='finance:'||t.id::text AND t."organizationId"=${a.organizationId}::uuid
       UNION ALL SELECT 'finance:'||t.id::text,t."occurredOn",
@@ -115,12 +168,15 @@ export class TotalExpenseService {
   }
   private activityFilter(q:ActivityQuery){
     return Prisma.sql`WHERE true
-      ${q.type==="ALL"?Prisma.empty:Prisma.sql`AND type=${q.type}`}
+      ${q.type==="ALL"?Prisma.empty:q.type==="EXPENSE"?Prisma.sql`AND type IN ('OTHER','SELF_ADS','CLIENT_ADS','SALARY')`:Prisma.sql`AND type=${q.type}`}
       ${q.status==="ALL"?Prisma.empty:Prisma.sql`AND status=${q.status}`}
       ${q.q?Prisma.sql`AND strpos(lower(concat_ws(' ',category,person,client,description,type,method)),lower(${q.q}))>0`:Prisma.empty}`;
   }
   async activity(a:Principal,q:ActivityQuery){
-    const source=this.activitySource(a,q),filter=this.activityFilter(q);
+    return this.readActivity(a,q);
+  }
+  private async readActivity(a:Principal,q:ActivityQuery,subject?:string){
+    const source=this.activitySource(a,q,subject,subject!==undefined),filter=this.activityFilter(q);
     return this.db.$transaction(async tx=>{
       const [[count],rows]=await Promise.all([
         tx.$queryRaw<{count:bigint}[]>(Prisma.sql`${source} SELECT COUNT(*) AS count FROM activity ${filter}`),
@@ -130,7 +186,10 @@ export class TotalExpenseService {
     },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
   }
   async exportActivity(a:Principal,q:ActivityQuery){
-    const source=this.activitySource(a,q),filter=this.activityFilter(q);
+    return this.readActivityExport(a,q);
+  }
+  private async readActivityExport(a:Principal,q:ActivityQuery,subject?:string){
+    const source=this.activitySource(a,q,subject,subject!==undefined),filter=this.activityFilter(q);
     const csv=await this.db.$transaction(async tx=>{
       const lines=["ID,Date,Type,Category,Person,Client,Description,Amount,Direction,Status,Method,Reversal"];
       for(let skip=0;;skip+=1000){
@@ -149,11 +208,11 @@ export class TotalExpenseService {
       ${q.q ? Prisma.sql`AND strpos(lower(concat_ws(' ', category, person, client, description, type)), lower(${q.q})) > 0` : Prisma.empty}`;
   }
 
-  private async readSummary(db: DB, a: Principal, q: ReportingPeriod & { view: "mine" | "all" }) {
+  private async readSummary(db: DB, a: Principal, q: ReportingPeriod & { view: "mine" | "all" }, subject = a.userId) {
     // Settlement transfers affect personal balances, not expense categorization.
     const [row] = await db.$queryRaw<{
       postedIncome:string;postedTotalExpense:string;other:string;selfAds:string;clientAds:string;salary:string;
-    }[]>(Prisma.sql`${this.source(a,q)} SELECT
+    }[]>(Prisma.sql`${this.source(a,q,null,subject)} SELECT
       COALESCE(SUM(amount),0)::text AS "postedTotalExpense",
       COALESCE(SUM(amount) FILTER(WHERE type='OTHER'),0)::text AS other,
       COALESCE(SUM(amount) FILTER(WHERE type='SELF_ADS'),0)::text AS "selfAds",
@@ -162,7 +221,7 @@ export class TotalExpenseService {
       (SELECT COALESCE(SUM(t.amount),0)::text FROM "FinancialTransaction" t
        WHERE t."organizationId"=${a.organizationId}::uuid AND t.kind='INCOME' AND t.status='POSTED'
        AND t."occurredOn" BETWEEN ${new Date(q.from+"T00:00:00Z")} AND ${new Date(q.to+"T00:00:00Z")}
-       ${q.view==="mine"?Prisma.sql`AND t."enteredById"=${a.userId}::uuid`:Prisma.empty}) AS "postedIncome"
+       ${q.view==="mine"?Prisma.sql`AND t."enteredById"=${subject}::uuid`:Prisma.empty}) AS "postedIncome"
      FROM expenses`);
     return {personalSettlementResetAt:null,postedIncome:money(row.postedIncome),
       postedTotalExpense:money(row.postedTotalExpense),

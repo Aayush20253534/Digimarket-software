@@ -18,7 +18,7 @@ async function workspace(page: Page, role = "FOUNDER") {
       body = req.postData() ? req.postDataJSON() : null;
     calls.push({ path, query: url.searchParams, body });
     let data: unknown = [];
-    const all = role === "FOUNDER",
+    const all = role === "FOUNDER" || role === "SUPER_ADMIN",
       q = url.searchParams;
     if (path === "/auth/refresh")
       data = {
@@ -56,6 +56,15 @@ async function workspace(page: Page, role = "FOUNDER") {
       ];
     else if (path === "/salary/summary") data = { totalPaid: "0", founderFunding: [],monthly:[],founderBalances:[{founderUserId:"user",name:"Test Founder",financeNetBeforeSalary:"1200.0000",salaryFunded:"300.0000",remaining:"925.0000"}] };
     else if(path==="/finance/accounts")data=[{id:accountId,name:"Test Founder - personal clearing (unverified)",ownerName:"Test Founder",kind:"CASH",openingOn:"2026-10-22",openingBalance:"20758.51",opening:"20758.51",movement:"0",closing:"20758.51",isPersonalClearing:true},{id:"admin-account",name:"Platform Administrator - personal clearing (unverified)",ownerName:"Platform Administrator",kind:"CASH",openingOn:"2026-10-22",openingBalance:"0",opening:"0",movement:"0",closing:"0",isPersonalClearing:true}];
+    else if (path === "/finance/personal-entries/accounts")
+      data = [{id:"user",displayName:"Test User",loginId:"test",status:"ACTIVE"},{id:"account-a",displayName:"Account Alpha",loginId:"alpha",status:"ACTIVE"},{id:"account-b",displayName:"Account Beta",loginId:"beta",status:"SUSPENDED"}];
+    else if (path.startsWith("/finance/personal-entries/") && path.endsWith("/summary")) {
+      const alpha=path.includes("account-a");
+      data={postedIncome:alpha?"1800":"750",postedTotalExpense:"100",netOperatingMoney:alpha?"1700":"650",pendingIncome:"0",pendingExpense:"15",breakdown:{OTHER:"25",SELF_ADS:"25",CLIENT_ADS:"25",SALARY:"25"}};
+    } else if(path.startsWith("/finance/personal-entries/")&&path.endsWith("/activity")) {
+      const alpha=path.includes("account-a");
+      data={items:[{id:alpha?"alpha-expense":"beta-income",type:alpha?"CLIENT_ADS":"INCOME",category:alpha?"Alpha client ads":"Beta service income",date:"2026-11-01",person:"",client:"",description:"",amount:"25",status:"POSTED",method:"UPI",direction:alpha?"OUTGOING":"INCOMING",reversal:false}],total:1,page:1,limit:25};
+    }
     else if (path === "/finance/summary")
       data = {
         currency: "INR",
@@ -357,4 +366,34 @@ test("missing founder balance payload never substitutes legacy amounts",async({p
  await page.goto("/app/finance/accounts?"+cycle);
  await expect(page.getByText("Founder balances unavailable. No legacy balance will be substituted.")).toBeVisible();
  await expect(page.getByText("₹20,758.51",{exact:true})).toBeHidden();
+});
+
+
+test("Super Admin can switch personal finance accounts without changing login or agency view", async ({page})=>{
+  const calls=await workspace(page,"SUPER_ADMIN");
+  await page.goto("/app/finance?"+cycle.replace("view=all","view=mine"));
+  const picker=page.getByRole("combobox",{name:"Personal finance account"});
+  await expect(picker).toBeEnabled();
+  await picker.selectOption("account-a");
+  await expect(page.getByRole("heading",{name:"Account Alpha · Personal entries"})).toBeVisible();
+  await expect(page.getByText("Alpha client ads",{exact:true})).toBeVisible();
+  await expect(page.getByRole("combobox",{name:"Transaction type"})).toHaveValue("ALL");
+  await page.getByRole("combobox",{name:"Transaction type"}).selectOption("CLIENT_ADS");
+  await expect.poll(()=>calls.some(c=>c.path==="/finance/personal-entries/account-a/activity"&&c.query.get("type")==="CLIENT_ADS")).toBe(true);
+  await expect(page.getByRole("button",{name:"+ Expense",exact:true})).toHaveCount(0);
+  await picker.selectOption("account-b");
+  await expect(page.getByRole("heading",{name:"Account Beta · Personal entries"})).toBeVisible();
+  await expect(page.getByText("Beta service income",{exact:true})).toBeVisible();
+  await expect(page.getByText("Alpha client ads",{exact:true})).toHaveCount(0);
+  await page.getByRole("button",{name:"Agency totals & register",exact:true}).click();
+  await expect(picker).toHaveCount(0);
+  await page.getByRole("button",{name:"My entries",exact:true}).click();
+  await picker.selectOption("user");
+  await expect(page.getByRole("heading",{name:"Account Beta · Personal entries"})).toHaveCount(0);
+});
+test("non-super-admin personal finance view exposes no account selector",async({page})=>{
+  await workspace(page,"FOUNDER");
+  await page.goto("/app/finance?"+cycle.replace("view=all","view=mine"));
+  await expect(page.getByRole("button",{name:"My entries",exact:true})).toBeVisible();
+  await expect(page.getByRole("combobox",{name:"Personal finance account"})).toHaveCount(0);
 });
