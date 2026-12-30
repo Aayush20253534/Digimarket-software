@@ -970,6 +970,40 @@ test("admin policy, founder operations, note persistence, Drive, and employee pe
   await expect(discoveryDialog.getByPlaceholder("Add meeting notes…")).toHaveValue("Prepare growth proposal");
   await discoveryDialog.getByRole("button",{name:"Close",exact:true}).click();
 
+  // A permanent footer must be a sibling of the scroll body, never an overlay
+  // over notes. Verify contrast and geometry in desktop dark and phone light.
+  if(await page.getByRole("button",{name:"Switch to dark theme"}).count()){
+    await page.getByRole("button",{name:"Switch to dark theme"}).click();
+  }
+  const verifyDiscoveryLayout=async(theme:"dark"|"light")=>{
+    const notes=discoveryDialog.getByPlaceholder("Add meeting notes…");
+    await expect(notes).toHaveValue("Prepare growth proposal");
+    await notes.scrollIntoViewIfNeeded();
+    const body=discoveryDialog.locator(".aw-directory-modal-content");
+    const footer=discoveryDialog.locator(".aw-discovery-footer");
+    await expect(footer).toHaveCSS("position","static");
+    await expect(footer).toHaveCSS("background-color",theme==="dark"?"rgb(36, 21, 47)":"rgb(246, 244, 250)");
+    await expect(discoveryDialog.getByRole("button",{name:"Close",exact:true})).toHaveCSS("background-color",theme==="dark"?"rgb(56, 37, 69)":"rgb(238, 232, 246)");
+    await expect(discoveryDialog.getByRole("button",{name:"Add question"})).toHaveCSS("background-color",theme==="dark"?"rgb(56, 37, 69)":"rgb(238, 232, 246)");
+    const contentBox=await body.boundingBox(),footerBox=await footer.boundingBox(),notesBox=await notes.boundingBox();
+    expect(contentBox).not.toBeNull();expect(footerBox).not.toBeNull();expect(notesBox).not.toBeNull();
+    expect(contentBox!.y+contentBox!.height).toBeLessThanOrEqual(footerBox!.y+1);
+    expect(notesBox!.y+notesBox!.height).toBeLessThanOrEqual(footerBox!.y+1);
+    await expect(discoveryDialog.getByRole("button",{name:"Save discovery"})).toBeInViewport();
+    await test.info().attach("meeting-discovery-"+theme,{body:await discoveryDialog.screenshot({animations:"disabled"}),contentType:"image/png"});
+  };
+  const oldViewport=page.viewportSize();
+  await discoveryButton.click();
+  await verifyDiscoveryLayout("dark");
+  await discoveryDialog.getByRole("button",{name:"Close",exact:true}).click();
+  await page.getByRole("button",{name:"Switch to light theme"}).click();
+  await page.setViewportSize({width:390,height:800});
+  await discoveryButton.click();
+  await verifyDiscoveryLayout("light");
+  await discoveryDialog.getByRole("button",{name:"Close",exact:true}).click();
+  await page.setViewportSize(oldViewport??{width:1366,height:768});
+  await page.getByRole("button",{name:"Switch to dark theme"}).click();
+
   await expect(meetingRegister.getByRole("link",{name:"Open Google Maps for Founder CI Lead"}))
     .toHaveAttribute("href","https://maps.app.goo.gl/abcdEFG123");
   await visitWorkspace(page,"/app/leads");
