@@ -5,8 +5,8 @@ import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 
 /** Portal prevents transformed workspace panels from trapping position:fixed dialogs. */
-export function DirectoryModal({title,description,onClose,children,footer,panelClassName}:{
-  title:string;description:string;onClose:()=>void;children:ReactNode;footer?:ReactNode;panelClassName?:string;
+export function DirectoryModal({title,description,onClose,children,footer,panelClassName,headerLeading,headerAccessory}:{
+  title:string;description:string;onClose:()=>void;children:ReactNode;footer?:ReactNode;panelClassName?:string;headerLeading?:ReactNode;headerAccessory?:ReactNode;
 }) {
   const panel=useRef<HTMLDivElement>(null);
   const close=useRef(onClose);
@@ -45,7 +45,8 @@ export function DirectoryModal({title,description,onClose,children,footer,panelC
       <div className={"aw-directory-modal-panel"+(panelClassName?" "+panelClassName:"")} role="dialog" aria-modal="true"
         aria-label={title} aria-describedby="aw-directory-modal-description" ref={panel}>
         <header className="aw-directory-modal-header">
-          <div><h2>{title}</h2><p id="aw-directory-modal-description">{description}</p></div>
+          <div className={headerLeading?"aw-directory-modal-title-group":undefined}>{headerLeading}<div><h2>{title}</h2><p id="aw-directory-modal-description">{description}</p></div></div>
+          {headerAccessory}
           <button type="button" className="aw-directory-modal-dismiss"
             aria-label={"Close "+title} onClick={onClose}><X size={20}/></button>
         </header>
