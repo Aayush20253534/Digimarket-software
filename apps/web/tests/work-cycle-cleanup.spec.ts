@@ -304,19 +304,20 @@ test("lead cycle scopes the register and metrics together and Total includes ear
  await expect.poll(()=>requests.some(r=>r.path==="/leads/metrics"&&r.cycle===null)).toBe(true);
 });
 
-test("purple and light theme choices persist through full CRM reloads",async({page})=>{
+test("legacy light and system preferences cannot reactivate light mode",async({page})=>{
  await mockWorkspace(page);
+ await page.addInitScript(()=>{if(!localStorage.getItem("aw-workspace-theme"))localStorage.setItem("aw-workspace-theme","light");});
  await page.goto("/app/leads");
  const workspace=page.locator(".aw-workspace");
  await expect(workspace).toHaveAttribute("data-theme","dark");
- await page.getByRole("button",{name:"Switch to light theme"}).click();
- await expect(workspace).toHaveAttribute("data-theme","light");
- await page.reload();
- await expect(workspace).toHaveAttribute("data-theme","light");
- await page.getByRole("button",{name:"Switch to dark theme"}).click();
- await expect(workspace).toHaveAttribute("data-theme","dark");
+ await expect(page.locator("html")).toHaveAttribute("data-aw-theme","dark");
+ await expect(page.getByRole("button",{name:/Switch to (light|dark) theme/})).toHaveCount(0);
+ await expect.poll(()=>page.evaluate(()=>localStorage.getItem("aw-workspace-theme"))).toBe("dark");
+ await page.evaluate(()=>localStorage.setItem("aw-workspace-theme","system"));
  await page.reload();
  await expect(workspace).toHaveAttribute("data-theme","dark");
+ await expect(page.locator("html")).toHaveAttribute("data-aw-theme","dark");
+ await expect.poll(()=>page.evaluate(()=>localStorage.getItem("aw-workspace-theme"))).toBe("dark");
 });
 
 test("Expired is offered only after approval and enabled only after manual agreement termination",async({page})=>{

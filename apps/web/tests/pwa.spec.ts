@@ -36,5 +36,5 @@ test("PWA manifest, icons, service worker and safe offline shell are served", as
 test("PWA is linked on the public login page without bypassing authentication", async ({ page }) => {
   await page.goto("/login");
   await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", "/manifest.webmanifest");
-  await expect(page.getByRole("heading", { name: "Sign in to your workspace" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
 });
