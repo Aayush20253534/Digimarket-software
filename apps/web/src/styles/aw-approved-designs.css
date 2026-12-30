@@ -174,3 +174,16 @@ body:has(.aw-workspace[data-theme="light"]) .aw-directory-modal-panel.aw-discove
  .aw-auth-redesign.aw-auth-compact .aw-auth-message{font-size:14px}
  .aw-auth-redesign .aw-auth-registration-note{font-size:12px;margin-top:18px}
 }
+
+/* Preserve the full intrinsic wordmark, with an independent collapse button.
+   Specialize expanded desktop and mobile drawer so collapsed icon stays intact. */
+.aw-workspace[data-theme="dark"][data-collapsed="false"] .aw-work-sidebar .aw-work-sidehead,
+.aw-workspace[data-theme="dark"] .aw-work-drawer .aw-work-sidehead{display:flex;align-items:center;gap:10px}
+.aw-workspace[data-theme="dark"][data-collapsed="false"] .aw-work-sidebar .aw-work-brand,
+.aw-workspace[data-theme="dark"] .aw-work-drawer .aw-work-brand{flex:1 1 0;min-width:0;overflow:visible;height:auto}
+.aw-workspace[data-theme="dark"][data-collapsed="false"] .aw-work-sidebar .aw-work-brand .aw-brand,
+.aw-workspace[data-theme="dark"] .aw-work-drawer .aw-work-brand .aw-brand{display:flex;width:100%;max-width:100%;min-width:0;flex-wrap:nowrap}
+.aw-workspace[data-theme="dark"][data-collapsed="false"] .aw-work-sidebar .aw-work-brand img.aw-brand-wordmark,
+.aw-workspace[data-theme="dark"] .aw-work-drawer .aw-work-brand img.aw-brand-wordmark{display:block;width:100%;max-width:100%;min-width:0;height:auto;max-height:60px;object-fit:contain;object-position:left center;flex:0 1 auto}
+.aw-workspace[data-theme="dark"][data-collapsed="false"] .aw-work-sidebar .aw-work-toggle,
+.aw-workspace[data-theme="dark"] .aw-work-drawer .aw-work-toggle{flex:0 0 auto;margin:0}
