@@ -77,30 +77,27 @@ export default function LoginPage() {
     </main>;
   }
 
-  const stepTitle = step === "credentials" ? "Sign in to your workspace" : "Set your new password";
+  const stepTitle = step === "credentials" ? "Welcome back" : "Set your new password";
   const stepDescription = step === "credentials"
-    ? "Use the login ID and password issued by your administrator."
+    ? "Sign in to your DigiSoftware workspace."
     : "Change your temporary password to keep your account secure.";
 
-  return <main className="aw-theme aw-auth-compact flex min-h-[100svh] items-center justify-center overflow-x-clip bg-[#09070E]">
+  return <main className="aw-theme aw-auth-compact aw-auth-redesign">
     <a href="#auth-form-heading" className="aw-skip-link">Skip to sign in</a>
-    <aside className="aw-auth-side aw-reference-visual" aria-label="AmplifyWorld growth artwork">
-      <Link href="/" aria-label="Back to AmplifyWorld homepage" className="aw-reference-home">
-        <span className="sr-only">AmplifyWorld</span>
+    <aside className="aw-auth-side aw-reference-visual" aria-label="AmplifyWorld DigiSoftware">
+      <Link href="/" aria-label="Back to AmplifyWorld homepage" className="aw-auth-redesign-brand">
+        <BrandLogo workspace/><span>DigiSoftware</span>
       </Link>
+      <div className="aw-auth-redesign-copy">
+        <h1>Your business,<br/><span>in sync.</span></h1>
+        <p>Manage leads, meetings, clients and operations in one workspace.</p>
+      </div>
+      <WorkspaceIllustration/>
     </aside>
-
-    <section className="aw-auth-compact-section relative flex w-full min-h-[100svh] flex-col items-center justify-center px-4 py-3 sm:px-8">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_45%_45%_at_90%_5%,rgba(164,41,222,.13),transparent)]" aria-hidden="true"/>
-      <div className="relative z-[1] w-full max-w-[408px]">
-        <div className="mb-3 flex items-center justify-between gap-3 lg:hidden">
-          <Link href="/" className="min-w-0" aria-label="AmplifyWorld Workspace homepage"><BrandLogo compact workspace/></Link>
-          <Link href="/" className="inline-flex shrink-0 items-center gap-1 text-xs text-[#DAB0F9]"><ArrowLeft size={15} aria-hidden="true"/> Home</Link>
-        </div>
+    <section className="aw-auth-compact-section">
+      <div className="aw-auth-form-wrap">
         <div className="aw-auth-form-panel">
-          <div className="mb-3 flex items-center justify-between gap-4">
-            <span className="aw-auth-secure-chip"><ShieldCheck size={14} aria-hidden="true"/> Secure access</span>
-          </div>
+          <div className="aw-auth-secure-label"><ShieldCheck size={30} aria-hidden="true"/> <span>SECURE WORKSPACE</span></div>
           <h2 id="auth-form-heading" className="aw-auth-heading" tabIndex={-1}>{stepTitle}</h2>
           <p className="aw-auth-message mt-2">{stepDescription}</p>
 
@@ -125,7 +122,7 @@ export default function LoginPage() {
                 </button>
               </div>
             </AWFormField>
-            <AWButton type="submit" className="w-full" disabled={busy}>{busy ? "Signing in…" : "Sign in"}<ArrowRight size={17} aria-hidden="true"/></AWButton>
+            <AWButton type="submit" className="w-full aw-auth-submit" disabled={busy}>{busy ? "Signing in…" : "Sign in"}<ArrowRight size={17} aria-hidden="true"/></AWButton>
           </form>}
 
           {step === "change" && <form onSubmit={submitChange} className="mt-4 space-y-3">
@@ -150,13 +147,63 @@ export default function LoginPage() {
             className="mt-6 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[#CE9DEF] hover:text-white">
             <ArrowLeft size={16} aria-hidden="true"/> Start over
           </button>}
-          <div className="mt-4 border-t border-[#392747] pt-3">
-            <p className="flex items-start gap-2 text-xs leading-6 text-[#A99BB9]">
-              No public registration. Contact your administrator for access.
-            </p>
-          </div>
+          <p className="aw-auth-registration-note">No public registration. Contact your administrator for access.</p>
         </div>
       </div>
     </section>
   </main>;
+}
+
+/** Decorative original SVG dashboard illustration, no live or fabricated customer data. */
+function WorkspaceIllustration(){
+ const tiles=Array.from({length:20},(_,i)=>({x:300+(i%5)*29,y:261+Math.floor(i/5)*28}));
+ return <svg className="aw-auth-illustration" viewBox="0 0 760 450" aria-hidden="true">
+  <defs>
+   <linearGradient id="crm-platform" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#6968a2"/><stop offset=".52" stopColor="#36304f"/><stop offset="1" stopColor="#9d78f7"/></linearGradient>
+   <linearGradient id="crm-panel" x1="0" x2="1" y1="0" y2="1"><stop stopColor="#454662"/><stop offset=".32" stopColor="#22243a"/><stop offset=".8" stopColor="#191d30"/><stop offset="1" stopColor="#65518b"/></linearGradient>
+   <linearGradient id="crm-edge" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#d0c7ff"/><stop offset=".52" stopColor="#626687"/><stop offset="1" stopColor="#b38aff"/></linearGradient>
+   <linearGradient id="crm-chart" x1="0" y1="0" x2="0" y2="1"><stop stopColor="#b083ff" stopOpacity=".65"/><stop offset="1" stopColor="#8053d7" stopOpacity=".04"/></linearGradient>
+   <radialGradient id="crm-glow"><stop stopColor="#8b59f0" stopOpacity=".45"/><stop offset="1" stopColor="#7044d8" stopOpacity="0"/></radialGradient>
+   <filter id="crm-shadow" x="-35%" y="-35%" width="170%" height="190%"><feDropShadow dx="0" dy="17" stdDeviation="12" floodColor="#000" floodOpacity=".52"/></filter>
+   <filter id="crm-orb" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="5"/></filter>
+  </defs>
+  <ellipse cx="371" cy="382" rx="340" ry="67" fill="url(#crm-glow)"/>
+  <ellipse cx="380" cy="233" rx="340" ry="138" fill="none" stroke="#aa87ef" strokeOpacity=".57" strokeWidth="1.5" transform="rotate(-18 380 233)"/>
+  <g fill="#a982ff"><circle cx="555" cy="44" r="12" filter="url(#crm-orb)"/><circle cx="42" cy="340" r="12" filter="url(#crm-orb)"/></g>
+  <g fill="#d8c7ff"><circle cx="555" cy="44" r="5.5"/><circle cx="42" cy="340" r="5.5"/></g>
+  <g filter="url(#crm-shadow)">
+   <path d="M120 354 335 290 Q351 285 370 290 L680 345 Q695 349 694 364 L694 378 Q692 386 675 392 L485 442 Q469 446 449 442 L125 387 Q108 383 108 371 L108 364 Q108 357 120 354Z" fill="#25243c" stroke="#565075" strokeWidth="2"/>
+   <path d="M120 352 335 288 Q351 283 371 288 L680 343 Q700 347 680 356 L486 416 Q466 423 446 418 L125 375 Q97 370 120 352Z" fill="url(#crm-platform)" stroke="url(#crm-edge)" strokeWidth="2.5"/>
+   <path d="M205 387 425 320 604 349 390 408Z" fill="#a276ff" opacity=".3"/>
+  </g>
+  <g filter="url(#crm-shadow)" transform="translate(57 66) rotate(-4 118 113)">
+   <rect x="3" y="4" width="235" height="219" rx="23" fill="#7770a0" opacity=".55"/>
+   <rect width="235" height="219" rx="23" fill="url(#crm-panel)" stroke="url(#crm-edge)" strokeWidth="2.4"/>
+   <rect x="25" y="24" width="40" height="40" rx="10" fill="#4f4978" stroke="#8b7bb4" strokeOpacity=".7"/>
+   <g fill="#d9c4ff" transform="translate(35 33)"><circle cx="7" cy="6" r="5"/><circle cx="20" cy="7" r="4"/><path d="M0 22v-3q0-8 7-8t7 8v3z M16 22v-3q0-6 5-6t6 6v3z"/></g>
+   <text x="78" y="51" fill="#fff" fontSize="25" fontWeight="700">Leads</text>
+   <path d="M29 142 Q47 144 65 122 T101 124 T137 120 T172 98 T207 105 L207 159 29 159Z" fill="url(#crm-chart)"/>
+   <path d="M29 142 Q47 144 65 122 T101 124 T137 120 T172 98 T207 105" fill="none" stroke="#ad8bff" strokeWidth="3" strokeLinecap="round"/>
+   <g fill="#bca0ff"><circle cx="29" cy="142" r="4"/><circle cx="65" cy="122" r="4"/><circle cx="137" cy="120" r="4"/><circle cx="172" cy="98" r="4"/></g>
+   <g fill="#7d78a5" opacity=".8"><rect x="28" y="176" width="117" height="7" rx="3.5"/><rect x="28" y="193" width="74" height="7" rx="3.5"/></g>
+  </g>
+  <g filter="url(#crm-shadow)" transform="translate(485 82) rotate(4 115 115)">
+   <rect x="3" y="4" width="230" height="228" rx="23" fill="#766b9b" opacity=".55"/>
+   <rect width="230" height="228" rx="23" fill="url(#crm-panel)" stroke="url(#crm-edge)" strokeWidth="2.4"/>
+   <rect x="22" y="24" width="40" height="40" rx="10" fill="#4f4978" stroke="#8b7bb4" strokeOpacity=".7"/>
+   <g fill="#d9c4ff" transform="translate(31 33)"><circle cx="7" cy="6" r="5"/><circle cx="20" cy="7" r="4"/><path d="M0 22v-3q0-8 7-8t7 8v3z M16 22v-3q0-6 5-6t6 6v3z"/></g>
+   <text x="76" y="51" fill="#fff" fontSize="24" fontWeight="700">Clients</text>
+   {[91,135,179].map(y=><g key={y}><circle cx="41" cy={y+6} r="14" fill="#827ab1"/><rect x="69" y={y} width="120" height="7" rx="3.5" fill="#747199"/><rect x="69" y={y+13} width="81" height="6" rx="3" fill="#585677"/></g>)}
+  </g>
+  <g filter="url(#crm-shadow)">
+   <rect x="264" y="153" width="249" height="241" rx="24" transform="rotate(4 388 273)" fill="#7771ae" opacity=".7"/>
+   <g transform="rotate(4 388 273)">
+    <rect x="260" y="149" width="249" height="241" rx="24" fill="url(#crm-panel)" stroke="url(#crm-edge)" strokeWidth="2.5"/>
+    <rect x="285" y="176" width="44" height="44" rx="11" fill="#514979" stroke="#8f7bb3" strokeOpacity=".8"/>
+    <g stroke="#dfcbff" strokeWidth="2.4" fill="none" transform="translate(296 186)"><rect width="22" height="22" rx="3"/><path d="M0 7h22 M6 -2v5 M16 -2v5 M6 13h3 M13 13h3 M6 17h3 M13 17h3"/></g>
+    <text x="341" y="205" fill="#fff" fontSize="24" fontWeight="700">Meetings</text>
+    {tiles.map((tile,i)=><rect key={i} x={tile.x} y={tile.y-23} width="18" height="18" rx="4" fill={i===13?"#ae8aff":"#555778"} opacity={i===13?1:.69}/>)}
+   </g>
+  </g>
+ </svg>;
 }
