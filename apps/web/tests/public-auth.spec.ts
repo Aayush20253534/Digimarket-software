@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import {mkdir} from "node:fs/promises";
+import {mkdir,writeFile} from "node:fs/promises";
 import path from "node:path";
 
 // Keep basic corner treatment without locking future themes to one pixel value.
@@ -67,6 +67,7 @@ test("compact sign-in keeps complete card and brand in the viewport", async ({pa
   await page.evaluate(()=>document.fonts.ready);
   const out=path.resolve(process.cwd(),"artifacts/ui-v2-phase0/approved");
   await mkdir(out,{recursive:true});
+  const captures=[];
   for(const viewport of viewports){
     await page.setViewportSize(viewport);
     await page.evaluate(()=>window.scrollTo(0,0));
@@ -96,7 +97,10 @@ test("compact sign-in keeps complete card and brand in the viewport", async ({pa
     expect(metrics.field.bottom-metrics.field.top,"Input remains easy to use at "+label).toBeGreaterThanOrEqual(44);
     await expect(page.getByRole("button",{name:"Sign in",exact:true})).toBeInViewport();
     await page.screenshot({path:path.join(out,"compact-signin-"+label+".png"),animations:"disabled"});
+    captures.push({viewport,...metrics});
+    console.log("Compact sign-in measured:",label,JSON.stringify(metrics));
   }
+  await writeFile(path.join(out,"compact-signin-measurements.json"),JSON.stringify(captures,null,2)+"\n","utf8");
   // When the available area is extremely small (keyboard, zoom or rotation),
   // do not hide content to fake a one-screen layout. Controls stay reachable.
   await page.setViewportSize({width:320,height:420});
