@@ -15,7 +15,7 @@ test("public AmplifyWorld homepage and login have no viewport overflow", async (
     const homeBounds = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, view: document.documentElement.clientWidth }));
     expect(homeBounds.scroll, "Home document overflow at " + width).toBeLessThanOrEqual(homeBounds.view + 1);
     await page.goto("/login");
-    await expect(page.getByRole("heading", { name: "Sign in to your workspace" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
     await expect(page.getByLabel("Login ID")).toBeVisible();
     await expect(page.locator(".aw-auth-form-panel")).toHaveCSS("border-radius",panelRadius);
     await expect(page.getByLabel("Login ID")).toHaveCSS("border-radius",panelRadius);
@@ -32,7 +32,7 @@ test("public AmplifyWorld homepage and login have no viewport overflow", async (
 
 test("authentication page keeps usable controls and accessible password reveal", async ({ page }) => {
   await page.goto("/login");
-  await expect(page.getByRole("heading", { name: "Sign in to your workspace" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
   const password = page.getByLabel("Password", { exact: true });
   await password.fill("temporary-password-only");
   await expect(password).toHaveAttribute("type", "password");
@@ -47,5 +47,5 @@ test("homepage login CTA navigates into existing authentication route", async ({
   await page.goto("/");
   await page.getByRole("link", { name: "Enter your workspace" }).click();
   await expect(page).toHaveURL(/\/login$/);
-  await expect(page.getByRole("heading", { name: "Sign in to your workspace" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
 });
