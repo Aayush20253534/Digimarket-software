@@ -954,7 +954,7 @@ test("admin policy, founder operations, note persistence, Drive, and employee pe
   await discoveryDialog.getByPlaceholder("Capture their answer…").first().fill("B2B consulting");
   await discoveryDialog.getByRole("button",{name:"Add question"}).click();
   await discoveryDialog.getByLabel("Question 1",{exact:true}).fill("What is the decision timeline?");
-  await discoveryDialog.getByLabel("Answer",{exact:true}).fill("Next month");
+  await discoveryDialog.getByLabel("Answer 1",{exact:true}).fill("Next month");
   await discoveryDialog.getByPlaceholder("Add meeting notes…").fill("Prepare growth proposal");
   const savedDiscovery=page.waitForResponse(res=>res.url().includes("/meeting-discovery")&&res.request().method()==="PUT");
   await discoveryDialog.getByRole("button",{name:"Save discovery"}).click();
@@ -966,7 +966,7 @@ test("admin policy, founder operations, note persistence, Drive, and employee pe
   await discoveryButton.click();
   await expect(discoveryDialog.getByPlaceholder("Capture their answer…").first()).toHaveValue("B2B consulting");
   await expect(discoveryDialog.getByLabel("Question 1",{exact:true})).toHaveValue("What is the decision timeline?");
-  await expect(discoveryDialog.getByLabel("Answer",{exact:true})).toHaveValue("Next month");
+  await expect(discoveryDialog.getByLabel("Answer 1",{exact:true})).toHaveValue("Next month");
   await expect(discoveryDialog.getByPlaceholder("Add meeting notes…")).toHaveValue("Prepare growth proposal");
   await discoveryDialog.getByRole("button",{name:"Close",exact:true}).click();
 
