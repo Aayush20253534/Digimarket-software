@@ -609,14 +609,13 @@ export class LeadsService {
    deny(a,"leads.bulk");
    deny(a,"leads.read");
    const rows=await this.db.lead.findMany({where:{organizationId:a.organizationId,deletedAt:null,...(cycle?{createdAt:leadCycleTimestampRange(cycle)}:{})},
-     orderBy:{createdAt:"desc"},take:5001,
-     include:{assignee:{select:{loginId:true}}}});
+     orderBy:{createdAt:"desc"},take:5001});
    if(rows.length>5000)throw invalid("Export limit is 5,000 rows");
    const head=["id","business_name","contact_name","phone","business_type","location","website_url","instagram_url",
-     "source","stage","assigned_login","next_follow_up","created_at","temperature"];
+     "source","stage","next_follow_up","created_at","temperature"];
    const csv=[head.join(","),...rows.map(r=>[
      r.id,r.businessName,r.contactName??"",r.phone??"",r.businessType??"",r.location??"",r.websiteUrl??"",
-     r.instagramUrl??"",r.source??"",r.status,r.assignee?.loginId??"",r.nextFollowUpAt?.toISOString()??"",
+     r.instagramUrl??"",r.source??"",r.status,r.nextFollowUpAt?.toISOString()??"",
      r.createdAt.toISOString(),r.temperature??"UNCLASSIFIED",
    ].map(safeCSV).join(","))].join("\r\n")+"\r\n";
    await this.db.auditLog.create({data:{organizationId:a.organizationId,actorId:a.userId,

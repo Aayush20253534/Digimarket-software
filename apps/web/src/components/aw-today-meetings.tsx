@@ -7,8 +7,7 @@ import {useAuth} from "@/components/auth-provider";
 
 type Meeting={
  id:string;businessName:string;contactName:string|null;phone:string|null;
- stageNote:string|null;meetingAt:string|null;assignedToId:string|null;
- assignee:{displayName:string}|null;
+ stageNote:string|null;meetingAt:string|null;
 };
 type MeetingResponse={date:string;total:number;hasMore:boolean;items:Meeting[]};
 const indiaToday=()=>new Intl.DateTimeFormat("en-CA",{
@@ -75,7 +74,7 @@ export function AWTodayMeetings(){
      {report.items.map(item=><article className="aw-meeting-card" key={item.id}>
        <div className="aw-meeting-card-top"><span>MEETING TODAY</span><CalendarClock size={19}/></div>
        <h3>{item.businessName}</h3>
-       <p>{item.contactName||"Contact name not recorded"} · {item.assignee?.displayName||"Unassigned"}</p>
+       <p>{item.contactName||"Contact name not recorded"}</p>
        {item.meetingAt&&<p className="aw-meeting-time">
          <time dateTime={item.meetingAt}>{displayTime(item.meetingAt)} IST</time>
        </p>}

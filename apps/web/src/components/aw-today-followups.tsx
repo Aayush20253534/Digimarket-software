@@ -7,8 +7,7 @@ import {useAuth} from "@/components/auth-provider";
 
 type DueLead={
  id:string;businessName:string;contactName:string|null;phone:string|null;source:string|null;
- stageNote:string|null;nextFollowUpAt:string|null;assignedToId:string|null;
- assignee:{displayName:string}|null;
+ stageNote:string|null;nextFollowUpAt:string|null;
 };
 type DueResponse={date:string;total:number;hasMore:boolean;items:DueLead[]};
 
@@ -68,7 +67,7 @@ export function AWTodayFollowUps(){
      {report.items.map(lead=><article key={lead.id} className="aw-today-followup-card">
        <div className="aw-today-followup-top"><span>FOLLOW UP TODAY</span><CalendarCheck2 size={20} aria-hidden="true"/></div>
        <h3>{lead.businessName}</h3>
-       <p>{lead.contactName||"Contact name not recorded"} · {lead.assignee?.displayName||"Unassigned"}</p>
+       <p>{lead.contactName||"Contact name not recorded"}</p>
        {lead.stageNote?.trim()&&<p className="aw-today-followup-note">{lead.stageNote}</p>}
        <div className="aw-today-followup-actions">
          <Link href={"/app/leads?focus="+encodeURIComponent(lead.id)} aria-label={"Open lead "+lead.businessName}>

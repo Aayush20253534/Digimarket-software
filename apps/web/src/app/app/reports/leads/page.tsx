@@ -9,23 +9,22 @@ import {Notice,PageHeader,Spinner} from "@/components/ui";
 
 type Count={name:string;count:number};
 type LeadRow={id:string;businessName:string;contactName:string|null;phone:string|null;
- source:string;status:string;businessType:string|null;location:string|null;assignedToId:string|null;
- assignee:string;createdAt:string;updatedAt:string;nextFollowUpAt:string|null;
+ source:string;status:string;businessType:string|null;location:string|null;
+ createdAt:string;updatedAt:string;nextFollowUpAt:string|null;
  approved:boolean;converted:boolean;ageDays:number};
 type Source={name:string;total:number;approved:number;converted:number;approvalRate:number;conversionRate:number};
-type Team={id:string|null;name:string;total:number;approved:number;converted:number;meetings:number;conversionRate:number};
 type ResponseData={
  from:string;to:string;asOf:string;
  summary:{total:number;approved:number;converted:number;approvalRate:number;conversionRate:number;
  meta:number;cold:number;referral:number;googleAds?:number;meetings:number;decisionPending:number;agreementPending:number;dormant?:number;
  rejected:number;overdue:number;averageApprovalDays:number|null;approvalTimingSample:number};
  trends:{daily:Count[];weekly:Count[];monthly:Count[]};
- sources:Source[];stages:Count[];funnel:Count[];team:Team[];categories:Count[];locations:Count[];
- followUps:Count[];assignees:{id:string;name:string}[];
+ sources:Source[];stages:Count[];funnel:Count[];categories:Count[];locations:Count[];
+ followUps:Count[];
  totalPages:number;page:number;limit:number;hasMore:boolean;items:LeadRow[];
  definitions:Record<string,string>;
 };
-type Options={assignees:{id:string;name:string}[];categories:string[];locations:string[]};
+type Options={categories:string[];locations:string[]};
 const startMonth=()=>reportingPreset("current").from;
 const count=(n:number)=>n.toLocaleString("en-IN");
 const label=(v:string)=>v==="META_LEADS"?"Meta Leads":v==="COLD_CALL"?"Cold Call":
@@ -94,7 +93,7 @@ export default function LeadBreakdownPage(){
   !!session?.identity.permissions.includes("leads.read");
  const [from,setFrom]=useState(startMonth),[to,setTo]=useState(()=>reportingPreset("current").to);
  const [ready,setReady]=useState(false);
- const [source,setSource]=useState(""),[stage,setStage]=useState(""),[owner,setOwner]=useState("");
+ const [source,setSource]=useState(""),[stage,setStage]=useState("");
  const [category,setCategory]=useState(""),[location,setLocation]=useState(""),[search,setSearch]=useState("");
  const [page,setPage]=useState(1);
  const [bucket,setBucket]=useState<"daily"|"weekly"|"monthly">("daily");
@@ -110,8 +109,8 @@ export default function LeadBreakdownPage(){
   setReady(true);
  },[]);
  const query=useMemo(()=>new URLSearchParams(Object.entries({
-  from,to,page:String(page),limit:"20",source,stage,assignedToId:owner,businessType:category,location,q:search,
- }).filter((entry):entry is [string,string]=>entry[1]!=="")),[from,to,page,source,stage,owner,category,location,search]);
+  from,to,page:String(page),limit:"20",source,stage,businessType:category,location,q:search,
+ }).filter((entry):entry is [string,string]=>entry[1]!=="")),[from,to,page,source,stage,category,location,search]);
  const refresh=useCallback(async(force=true)=>{
   if(!ready||!allowed||!session)return;
   if(!from||!to||from>to){setError("Select a valid reporting period.");return;}
@@ -121,7 +120,7 @@ export default function LeadBreakdownPage(){
    const result=await request<ResponseData>("/reports/leads?"+query.toString(),{cache:force?"reload":"prefer"});
    if(current!==sequence.current)return;
    setReport(result);
-   if(!options)setOptions({assignees:result.assignees,
+   if(!options)setOptions({
     categories:result.categories.map(x=>x.name).filter(x=>x!=="Not specified"),
     locations:result.locations.map(x=>x.name).filter(x=>x!=="Not specified")});
   }catch(e){if(current===sequence.current)setError(getError(e));}
@@ -129,7 +128,7 @@ export default function LeadBreakdownPage(){
  },[allowed,ready,session,request,query,from,to,options]);
  useEffect(()=>{void refresh(false);return()=>{sequence.current+=1;};},[refresh]);
  const applyPeriod=(start:string,end:string)=>{setFrom(start);setTo(end);setPage(1);};
- const clear=()=>{setSource("");setStage("");setOwner("");setCategory("");setLocation("");setSearch("");setPage(1);};
+ const clear=()=>{setSource("");setStage("");setCategory("");setLocation("");setSearch("");setPage(1);};
  const download=async()=>{
   if(!allowed||!report||exporting)return;
   setExporting(true);setError("");
@@ -161,7 +160,7 @@ export default function LeadBreakdownPage(){
   <ReportTabs from={from} to={to}/>
   <ReportToolbar value={{from,to}} onChange={p=>applyPeriod(p.from,p.to)} busy={busy} onRefresh={()=>void refresh()} fromLabel="Leads from date" toLabel="Leads through date"/>
   <section className="aw-lead-filter">
-   {(source||stage||owner||category||location||search)&&<div className="rp-line"><p className="rp-muted">Active filters: {[source&&label(source),stage&&label(stage),owner&&options?.assignees.find(x=>x.id===owner)?.name,category,location,search].filter(Boolean).join(" · ")}</p><button type="button" className="btn-secondary" onClick={clear}>Clear all</button></div>}
+   {(source||stage||category||location||search)&&<div className="rp-line"><p className="rp-muted">Active filters: {[source&&label(source),stage&&label(stage),category,location,search].filter(Boolean).join(" · ")}</p><button type="button" className="btn-secondary" onClick={clear}>Clear all</button></div>}
    <details className="rp-advanced"><summary>Advanced filters</summary>
    <div className="aw-lead-filter-head"><strong><Filter size={17}/>Filter all analytics</strong>
     <button type="button" className="aw-lead-reset" onClick={clear}>Clear filters</button></div>
@@ -171,9 +170,6 @@ export default function LeadBreakdownPage(){
     </select></label>
     <label>Status<select aria-label="Lead stage filter" value={stage} onChange={e=>{setStage(e.target.value);setPage(1);}}>
      <option value="">All statuses</option>{["PENDING","YET_TO_CALL","CALL_NOT_PICKING","CALL_BUSY","FOLLOW_UP","MEETING_PROCESS","DECISION_PENDING","AGREEMENT_PENDING","APPROVED","REJECTED","EXPIRED","DORMANT","NEW","CONTACTED","QUALIFIED","PROPOSAL","WON","LOST"].map(v=><option key={v} value={v}>{label(v)}</option>)}
-    </select></label>
-    <label>Assignee<select aria-label="Lead assignee filter" value={owner} onChange={e=>{setOwner(e.target.value);setPage(1);}}>
-     <option value="">All assignees</option>{options?.assignees.map(v=><option key={v.id} value={v.id}>{v.name}</option>)}
     </select></label>
     <label>Business category<select aria-label="Lead business category filter" value={category} onChange={e=>{setCategory(e.target.value);setPage(1);}}>
      <option value="">All business types</option>{options?.categories.map(v=><option key={v}>{v}</option>)}
@@ -215,15 +211,6 @@ export default function LeadBreakdownPage(){
     <Section title="Follow-up workload" subtitle="Current follow-up dates of open leads"><Bars items={report.followUps}/></Section>
     <Section title="Business categories" subtitle="Lead distribution by business type"><Bars items={report.categories}/></Section>
     <Section title="Locations" subtitle="Recorded lead locations"><Bars items={report.locations}/></Section>
-    <Section title="Team performance" subtitle="Performance by current assignee, including unassigned leads">
-     <div className="aw-lead-table-scroll"><table className="aw-lead-table">
-      <thead><tr><th>Assignee</th><th>Leads</th><th>Meeting reached</th><th>Approved</th><th>Clients</th><th>Conversion %</th></tr></thead>
-      <tbody>{report.team.map((person,i)=><tr key={person.id??"unassigned"+i}>
-       <td>{person.name}</td><td>{person.total}</td><td>{person.meetings}</td>
-       <td>{person.approved}</td><td>{person.converted}</td><td>{pct(person.conversionRate)}</td>
-      </tr>)}</tbody>
-     </table></div>{!report.team.length&&<p className="aw-lead-empty">No matching team activity.</p>}
-    </Section>
     <Section title="Average time to approval" subtitle="Measured from lead creation to recorded approval or linked client creation">
      <div className="aw-lead-timing"><strong>{report.summary.averageApprovalDays===null?"Not available":report.summary.averageApprovalDays+" days"}</strong>
       <span>Based on {report.summary.approvalTimingSample} dated approvals out of {report.summary.approved} approved leads.</span></div>
@@ -234,13 +221,13 @@ export default function LeadBreakdownPage(){
      <button className="aw-lead-primary" type="button" disabled={exporting||busy} onClick={()=>void download()}>
       <ArrowDownToLine size={17}/>{exporting?"Exporting…":"Export filtered CSV"}</button></div>
     <div className="aw-lead-table-scroll"><table className="aw-lead-table aw-lead-ledger">
-     <thead><tr><th>Created</th><th>Business / contact</th><th>Source</th><th>Category / location</th><th>Assignee</th><th>Status</th><th>Client</th><th>Age</th><th>Updated</th><th>Follow-up</th></tr></thead>
+     <thead><tr><th>Created</th><th>Business / contact</th><th>Source</th><th>Category / location</th><th>Status</th><th>Client</th><th>Age</th><th>Updated</th><th>Follow-up</th></tr></thead>
      <tbody>{report.items.map(lead=><tr key={lead.id}>
       <td>{date(lead.createdAt)}</td>
       <td><Link className="aw-lead-row-link" href={"/app/leads?focus="+encodeURIComponent(lead.id)}>{lead.businessName}</Link>
        <small>{lead.contactName||"No contact"}{lead.phone?" · "+lead.phone:""}</small></td>
       <td>{label(lead.source)}</td><td>{lead.businessType||"Unspecified"}<small>{lead.location||"Unknown location"}</small></td>
-      <td>{lead.assignee}</td><td><span className="aw-lead-stage">{label(lead.status)}</span></td>
+      <td><span className="aw-lead-stage">{label(lead.status)}</span></td>
       <td>{lead.converted?"Converted":lead.approved?"Approved only":"Not converted"}</td>
       <td>{lead.ageDays}d</td><td>{date(lead.updatedAt)}</td><td>{date(lead.nextFollowUpAt)}</td>
      </tr>)}</tbody>

@@ -8,7 +8,7 @@ const actor=(permissions:string[]):Principal=>({
  userId:"user-1",organizationId:"org-1",sessionId:"test",roles:["FOUNDER"],permissions:new Set(permissions),
 });
 const base={businessName:"Example",contactName:null,phone:null,businessType:"Restaurant",
- location:"Prayagraj",source:"META_LEADS",assignedToId:null,assignee:null,
+ location:"Prayagraj",source:"META_LEADS",assignedToId:null as string|null,assignee:null as {displayName:string}|null,
  nextFollowUpAt:null as Date|null,createdAt:new Date("2026-10-03T06:00:00Z"),updatedAt:new Date("2026-10-07T07:00:00Z")};
 const rows=[
  {...base,id:"lead-approved",status:"APPROVED",convertedClient:{id:"client-1",createdAt:new Date("2026-10-07T06:00:00Z")}},
@@ -99,6 +99,14 @@ describe("Lead Analytics",()=>{
    expect(result.items[0].source).toBe("GOOGLE_ADS");
    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({where:expect.objectContaining({AND:[{OR:[{source:"GOOGLE_ADS"}]}]})}));
    expect((await subject.csv(a,googleQuery)).csv).toContain('"GOOGLE_ADS"');
+ });
+ it("omits lead ownership from analytics CSV without removing lead records",async()=>{
+  const {subject,findMany}=service();
+  findMany.mockResolvedValueOnce([{...rows[0],assignedToId:"old-owner",assignee:{displayName:"Former Lead Owner"}}]);
+  const result=await subject.csv(actor(["reports.business.read","leads.read"]),query);
+  expect(result.count).toBe(1);
+  expect(result.csv).not.toContain("Assignee");
+  expect(result.csv).not.toContain("Former Lead Owner");
  });
   it("escapes spreadsheet formulas in exports",async()=>{
   const {subject,findMany}=service();

@@ -7,7 +7,7 @@ import {leadCycles,cycleLabel,type LeadTemperature} from "@digimarket/contracts"
 import { useAuth } from "@/components/auth-provider";
 import { DirectoryModal } from "@/components/directory-modal";
 import { SalesWorkspaceNav } from "@/components/sales-workspace-nav";
-import { ApiError, type StaffUser } from "@/lib/api";
+import { ApiError } from "@/lib/api";
 import { Card, FormField, Notice, PageHeader, Spinner, StatusBadge } from "@/components/ui";
 
 type Stage="PENDING"|"YET_TO_CALL"|"CALL_NOT_PICKING"|"CALL_BUSY"|"FOLLOW_UP"|"MEETING_PROCESS"|"DECISION_PENDING"|"AGREEMENT_PENDING"|"APPROVED"|"REJECTED"|"EXPIRED"|"DORMANT";
@@ -17,8 +17,8 @@ const temperatures:LeadTemperature[]=["UNCLASSIFIED","HOT","WARM","COLD"];
 const temperatureLabels:Record<LeadTemperature,string>={UNCLASSIFIED:"Unclassified",HOT:"Hot",WARM:"Warm",COLD:"Cold"};
 type Lead={id:string;businessName:string;contactName:string|null;phone:string|null;businessType:string|null;
  location:string|null;googleMapsUrl:string|null;websiteUrl:string|null;instagramUrl:string|null;source:string|null;
- status:Stage;temperature?:LeadTemperature;stageNote?:string;assignedToId:string|null;createdById:string;nextFollowUpAt:string|null;meetingAt:string|null;
- version:number;createdAt:string;canEdit?:boolean;assignee?:{displayName:string}|null};
+ status:Stage;temperature?:LeadTemperature;stageNote?:string;createdById:string;nextFollowUpAt:string|null;meetingAt:string|null;
+ version:number;createdAt:string;canEdit?:boolean};
 type Activity={id:string;kind:string;note:string|null;createdAt:string;actor:{displayName:string}};
 type Detail=Lead&{activities:Activity[];canEdit:boolean;canExpire?:boolean;linkedClientId?:string|null};
 type Page={items:Lead[];nextCursor:string|null;total:number};
@@ -42,7 +42,6 @@ export default function LeadsPage(){
  const isAdmin=!!session?.identity.roles.some(role=>role==="ADMIN"||role==="SUPER_ADMIN");
  const canDelete=!!session?.identity.roles.some(role=>role==="ADMIN"||role==="SUPER_ADMIN"||role==="FOUNDER");
  const canCreate=!isAdmin&&!!session?.identity.permissions.includes("leads.create");
- const canAssign=!isAdmin&&!!session?.identity.permissions.includes("leads.assign");
  const canBulk=!isAdmin&&!!session?.identity.permissions.includes("leads.bulk");
  const [items,setItems]=useState<Lead[]>([]);
  const [checkedLeads,setCheckedLeads]=useState<Record<string,number>>({});
@@ -102,9 +101,7 @@ export default function LeadsPage(){
  const noteWriteQueue=useRef<Promise<unknown>>(Promise.resolve());
  const latestStageNote=useRef("");
  const activeLeadId=useRef<string|null>(null);
- const [owner,setOwner]=useState("");
  const [note,setNote]=useState("");
- const [staff,setStaff]=useState<StaffUser[]>([]);
  const [updating,setUpdating]=useState({businessName:"",contactName:"",businessType:"",location:"",googleMapsUrl:""});
  // Persist only display preferences, never lead details or auth credentials.
  useEffect(()=>{
@@ -166,7 +163,6 @@ export default function LeadsPage(){
    finally{if(sequence===loadSequence.current)setLoading(false);}
  },[canRead,preferencesReady,request,stage,sourceFilter,temperatureFilter,debouncedSearch,cursor,sortBy,descending,cycleKey,cycleQuery]);
  useEffect(()=>{void load(false);},[load]);
- useEffect(()=>{if(!canAssign)return;void request<StaffUser[]>("/leads/assignees").then(setStaff).catch(()=>{});},[canAssign,request]);
  const focusedRef=useRef(false);
  const mobileScrollLeadId=useRef<string|null>(null);
  const leadDetailsRef=useRef<HTMLDivElement>(null);
@@ -177,7 +173,7 @@ export default function LeadsPage(){
      mobileScrollLeadId.current=scrollOnMobile?id:null;
      setSelected(detail);setEditTemperature(detail.temperature??"UNCLASSIFIED");setEditStage(detail.status);setFollowUpOn(detail.nextFollowUpAt?.slice(0,10)??"");
      const savedMeeting=detail.meetingAt?new Date(new Date(detail.meetingAt).getTime()+330*60_000).toISOString().slice(0,16):"";
-     setMeetingOn(savedMeeting.slice(0,10));setMeetingTime(savedMeeting.slice(11,16));setEditSource(detail.source==="META_LEADS"||detail.source==="WHATSAPP"?"META_LEADS":detail.source==="REFERRAL"?"REFERRAL":detail.source==="GOOGLE_ADS"?"GOOGLE_ADS":"COLD_CALL");setOwner(detail.assignedToId??"");
+     setMeetingOn(savedMeeting.slice(0,10));setMeetingTime(savedMeeting.slice(11,16));setEditSource(detail.source==="META_LEADS"||detail.source==="WHATSAPP"?"META_LEADS":detail.source==="REFERRAL"?"REFERRAL":detail.source==="GOOGLE_ADS"?"GOOGLE_ADS":"COLD_CALL");
      let draft:string|null=null;try{draft=window.localStorage.getItem(draftKey(id));}catch{ /* Browser storage may be unavailable. */ }
      latestStageNote.current=draft??detail.stageNote??"";
      setNote("");setStageNote(latestStageNote.current);setNoteSaveState(draft===null?"idle":"saving");
@@ -277,14 +273,6 @@ export default function LeadsPage(){
      if(cursor){setCursor(null);setHistory([]);}else await load();
    }catch(e){setCheckedLeads({});await load();setError(errText(e));}
    finally{setBusy(false);}
- }
- async function assign(e:FormEvent){
-   e.preventDefault();if(!selected)return;setBusy(true);setError("");
-   try{
-     await request("/leads/"+selected.id+"/assign",{method:"PUT",
-       body:{version:selected.version,assignedToId:owner||null}});
-     setMessage("Lead ownership updated.");await open(selected.id);await load();
-   }catch(e){setError(errText(e));}finally{setBusy(false);}
  }
  async function saveNote(e:FormEvent){
    e.preventDefault();if(!selected)return;setBusy(true);setError("");
@@ -388,10 +376,10 @@ export default function LeadsPage(){
               ref={node=>{if(node)node.indeterminate=items.some(lead=>checkedLeads[lead.id]!==undefined)&&!items.every(lead=>checkedLeads[lead.id]!==undefined);}}
               onChange={e=>{const checked=e.target.checked;setCheckedLeads(previous=>{
                 const next={...previous};for(const lead of items){if(checked&&Object.keys(next).length<100)next[lead.id]=lead.version;else if(!checked)delete next[lead.id];}return next;
-              });}}/></th>}<th>Business name</th><th>Source</th><th>Owner</th><th>Next contact</th><th>Stage</th><th>Call</th><th>Contact name</th><th>Business type</th><th>Date added</th><th>Location</th><th>Meeting / status notes</th></tr></thead>
+              });}}/></th>}<th>Business name</th><th>Source</th><th>Next contact</th><th>Stage</th><th>Call</th><th>Contact name</th><th>Business type</th><th>Date added</th><th>Location</th><th>Meeting / status notes</th></tr></thead>
            <tbody>{loading&&!items.length?
              Array.from({length:5},(_,i)=><tr key={"loading-"+i} aria-hidden="true" className="aw-lead-loading-row">
-               {Array.from({length:canDelete?12:11},(_,j)=><td key={j}><div className="aw-lead-skeleton"/></td>)}
+               {Array.from({length:canDelete?11:10},(_,j)=><td key={j}><div className="aw-lead-skeleton"/></td>)}
              </tr>):sorted.map(l=><tr key={l.id} tabIndex={0}
              aria-label={"Open lead "+(l.contactName||l.businessName)}
              className={"aw-lead-clickable"+(selected?.id===l.id?" aw-register-selected":"")}
@@ -402,7 +390,7 @@ export default function LeadsPage(){
                checked={checkedLeads[l.id]!==undefined} disabled={busy||loading||(selectedCount>=100&&checkedLeads[l.id]===undefined)}
                onChange={e=>selectLead(l,e.target.checked)}/></td>}
              <td><span className="aw-reference-business"><span className="aw-reference-lead-avatar" aria-hidden="true">{l.businessName.startsWith("Lead ")?"—":l.businessName.trim().split(/\s+/).slice(0,2).map(w=>w[0]).join("").toUpperCase()}</span><span className="aw-crm-business-temperature"><span className="aw-crm-temperature-dot" data-temperature={l.temperature??"UNCLASSIFIED"} role="img" aria-label={"Lead temperature: "+temperatureLabels[l.temperature??"UNCLASSIFIED"]} title={temperatureLabels[l.temperature??"UNCLASSIFIED"]}/>{l.businessName.startsWith("Lead ")?"Business pending":l.businessName}</span></span></td>
-             <td>{sourceLabel(l.source)}</td><td>{l.assignee?.displayName??"Unassigned"}</td>
+             <td>{sourceLabel(l.source)}</td>
              <td>{l.status==="MEETING_PROCESS"&&l.meetingAt?fmt(l.meetingAt):l.status==="FOLLOW_UP"&&l.nextFollowUpAt?new Date(l.nextFollowUpAt.slice(0,10)+"T12:00:00Z").toLocaleDateString("en-IN",{timeZone:"UTC",dateStyle:"medium"}):"—"}</td>
              <td><StatusBadge status={l.status} rectangular uppercase/></td>
              <td className="aw-crm-phone-cell">{l.phone?<a href={callHref(l.phone)} className="aw-lead-action" aria-label={"Call "+l.phone}
@@ -518,19 +506,13 @@ export default function LeadsPage(){
                <p className="aw-lead-note-save-state" data-state={noteSaveState} role="status">{noteSaveState==="saving"?"Saving to CRM…":noteSaveState==="saved"?"Saved to CRM":noteSaveState==="error"?"Save failed; draft retained on this device.":"Notes save automatically."}</p>
              </FormField>
              <button className="btn-primary" type="submit" disabled={busy}>Save details and stage</button>
-           </form>:<p className="text-sm text-slate-600">Basic lead details are shared; editing and private activity require assignment or permission.</p>}
+           </form>:<p className="text-sm text-slate-600">Basic lead details are shared; editing and private activity require permission.</p>}
            {canDelete&&<div className="border-t border-slate-200/20 pt-4">
              <button type="button" className="btn-secondary" disabled={busy} onClick={()=>void deleteLead()}>
                <Trash2 className="mr-2 inline h-4 w-4"/>Delete lead
              </button>
              <p className="mt-2 text-xs text-slate-500">Permanently removes the lead and its CRM activity. Converted clients and deletion audit records remain.</p>
            </div>}
-           {canAssign&&<form className="space-y-2 border-t pt-4" onSubmit={assign}>
-             <FormField id="lead-owner" label="Assigned owner"><select id="lead-owner" className="field" value={owner} onChange={e=>setOwner(e.target.value)}>
-               <option value="">Unassigned</option>{staff.filter(u=>u.status==="ACTIVE").map(u=><option key={u.id} value={u.id}>{u.displayName} ({u.loginId})</option>)}
-             </select></FormField>
-             <button className="btn-secondary" type="submit" disabled={busy}>Update owner</button>
-           </form>}
            {selected.canEdit&&!isAdmin&&<form className="space-y-2 border-t pt-4" onSubmit={saveNote}>
              <FormField id="activity-note" label="Activity note"><textarea id="activity-note" className="field min-h-20" required maxLength={2000}
                value={note} onChange={e=>setNote(e.target.value)}/></FormField>
@@ -538,7 +520,7 @@ export default function LeadsPage(){
            </form>}
            {selected.canEdit&&!isAdmin&&<div className="border-t pt-4">
              <h3 className="font-semibold">Activity timeline</h3>
-             <div className="mt-3 space-y-2">{selected.activities.map(a=><div key={a.id} className="rounded-lg bg-slate-50 p-3 text-xs">
+             <div className="mt-3 space-y-2">{selected.activities.filter(a=>a.kind!=="OWNER_ASSIGNED").map(a=><div key={a.id} className="rounded-lg bg-slate-50 p-3 text-xs">
                <p className="font-semibold">{a.kind.replaceAll("_"," ")} · {a.actor.displayName}</p>
                {a.note&&<p className="mt-1 whitespace-pre-wrap">{a.note}</p>}
                <p className="mt-1 text-slate-500">{fmt(a.createdAt)}</p>

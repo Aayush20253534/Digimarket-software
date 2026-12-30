@@ -163,11 +163,11 @@ export class LeadAnalyticsService{
  async csv(a:Principal,q:LeadAnalyticsQuery){
   const rows=await this.snapshot(a,q);
   if(rows.length>5000)throw invalid("CSV export is limited to 5,000 matching leads. Narrow the reporting filters.");
-  const head=["Business","Contact","Phone","Source","Status","Client Converted","Type","Location","Assignee","Created","Last Updated","Next Follow-up"];
+  const head=["Business","Contact","Phone","Source","Status","Client Converted","Type","Location","Created","Last Updated","Next Follow-up"];
   const csv=[head.map(safeCsv).join(","),...rows.map(x=>[
    x.businessName,x.contactName,x.phone,acquisition(x.source),x.status,
    (x.status==="APPROVED"||x.status==="EXPIRED")&&!!x.convertedClient?"Yes":"No",x.businessType,x.location,
-   x.assignee?.displayName??"Unassigned",x.createdAt.toISOString(),x.updatedAt.toISOString(),
+   x.createdAt.toISOString(),x.updatedAt.toISOString(),
    x.nextFollowUpAt?.toISOString()??"",
   ].map(safeCsv).join(","))].join("\r\n");
   return {filename:"lead-analytics-"+q.from+"-to-"+q.to+".csv",csv,count:rows.length};
