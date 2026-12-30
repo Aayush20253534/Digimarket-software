@@ -2,7 +2,7 @@ import {workspaceReadCache} from "../cache/upstash";
 import type { Express, Request, Response, NextFunction } from "express";
 import { z } from "zod";
 import { leadCreateSchema, leadUpdateSchema, leadAssignSchema, leadNoteSchema, leadDuplicateReviewSchema,
-  leadListQuerySchema, meetingListQuerySchema, meetingConflictQuerySchema, followUpListQuerySchema, leadCycleQuerySchema, leadImportSchema, leadDeleteSchema, leadBulkDeleteSchema } from "@digimarket/contracts";
+  leadListQuerySchema, meetingListQuerySchema, meetingConflictQuerySchema, meetingDiscoveryQuerySchema, meetingDiscoverySaveSchema, followUpListQuerySchema, leadCycleQuerySchema, leadImportSchema, leadDeleteSchema, leadBulkDeleteSchema } from "@digimarket/contracts";
 import { AuthService, type Principal } from "../auth/service";
 import { AuthError, unauthorized } from "../auth/errors";
 import { LeadsService } from "./service";
@@ -106,6 +106,15 @@ export function registerLeadRoutes(app:Express,auth:AuthService){
    const data=await svc.update(actor(res),parse(id,req.params.id),input);
    if(input.status==="APPROVED")await workspaceReadCache().invalidateOrganization(actor(res).organizationId);
    res.json({data});
+ });
+ app.get(root+"/:id/meeting-discovery",authenticated,async(req,res)=>{
+   const {scheduledAt}=parse(meetingDiscoveryQuerySchema,req.query);
+   res.set("Cache-Control","no-store");
+   res.json({data:await svc.meetingDiscovery(actor(res),parse(id,req.params.id),scheduledAt)});
+ });
+ app.put(root+"/:id/meeting-discovery",authenticated,async(req,res)=>{
+   res.set("Cache-Control","no-store");
+   res.json({data:await svc.saveMeetingDiscovery(actor(res),parse(id,req.params.id),parse(meetingDiscoverySaveSchema,req.body))});
  });
  app.put(root+"/:id/assign",authenticated,async(req,res)=>{
    const input=parse(leadAssignSchema,req.body);

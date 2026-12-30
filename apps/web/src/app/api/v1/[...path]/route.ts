@@ -190,6 +190,7 @@ const assetActionPattern = /^assets\/[0-9a-fA-F-]{36}\/(authorized-download|link
 const leadDetailPattern = /^leads\/[0-9a-fA-F-]{36}$/;
 const leadAssignPattern = /^leads\/[0-9a-fA-F-]{36}\/assign$/;
 const leadNotesPattern = /^leads\/[0-9a-fA-F-]{36}\/notes$/;
+const leadMeetingDiscoveryPattern = /^leads\/[0-9a-fA-F-]{36}\/meeting-discovery$/;
 const leadStageNotePattern = /^leads\/[0-9a-fA-F-]{36}\/stage-note$/;
 const leadDuplicateReviewPattern = /^leads\/duplicates\/[0-9a-fA-F-]{36}\/review$/;
 const userActionPattern = /^users\/[0-9a-fA-F-]{36}\/(reset-password|disable|role)$/;
@@ -264,6 +265,7 @@ function permitted(path: string, method: string): boolean {
   if (clientConvertPattern.test(path)) return method === "POST";
   if (leadDetailPattern.test(path)) return ["GET","PUT","DELETE"].includes(method);
   if (leadAssignPattern.test(path)) return method === "PUT";
+  if (leadMeetingDiscoveryPattern.test(path)) return ["GET","PUT"].includes(method);
   if (leadStageNotePattern.test(path)) return method === "PUT";
   if (leadNotesPattern.test(path)||leadDuplicateReviewPattern.test(path)) return method === "POST";
   if (financeSettlementVoidPattern.test(path)) return method==="POST";
@@ -474,6 +476,9 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
       const value=request.nextUrl.searchParams.get(key);
       if(value!==null)url.searchParams.set(key,value);
     }
+  }
+  if(leadMeetingDiscoveryPattern.test(path)){
+    const scheduledAt=request.nextUrl.searchParams.get("scheduledAt");if(scheduledAt!==null)url.searchParams.set("scheduledAt",scheduledAt);
   }
   if(path==="leads/meetings/conflicts"){
     for(const key of ["id","on","time","duration"]){const value=request.nextUrl.searchParams.get(key);if(value!==null)url.searchParams.set(key,value);}

@@ -947,6 +947,29 @@ test("admin policy, founder operations, note persistence, Drive, and employee pe
   await expect(meetingRegister.getByRole("link",{name:"Call 9876543210",exact:true})).toHaveAttribute("href","tel:9876543210");
   await expect(meetingRegister.getByRole("link",{name:"Open Google Maps for Founder CI Lead"})).toHaveAttribute("title","17 Civil Lines, Prayagraj");
   await expect(meetingRegister.getByText("Initial meeting scheduled")).toBeVisible();
+  const discoveryButton=meetingRegister.getByRole("button",{name:"Discovery questions for Founder CI Lead"});
+  await discoveryButton.click();
+  const discoveryDialog=page.getByRole("dialog",{name:"Discovery questions"});
+  await expect(discoveryDialog.getByRole("button",{name:"Add question"})).toBeVisible();
+  await discoveryDialog.getByPlaceholder("Capture their answer…").first().fill("B2B consulting");
+  await discoveryDialog.getByRole("button",{name:"Add question"}).click();
+  await discoveryDialog.getByLabel("Question 1",{exact:true}).fill("What is the decision timeline?");
+  await discoveryDialog.getByLabel("Answer 1",{exact:true}).fill("Next month");
+  await discoveryDialog.getByPlaceholder("Add meeting notes…").fill("Prepare growth proposal");
+  const savedDiscovery=page.waitForResponse(res=>res.url().includes("/meeting-discovery")&&res.request().method()==="PUT");
+  await discoveryDialog.getByRole("button",{name:"Save discovery"}).click();
+  expect((await savedDiscovery).status()).toBe(200);
+  await expect(discoveryDialog.getByText("Discovery record saved.",{exact:false})).toBeVisible();
+  await discoveryDialog.getByRole("button",{name:"Close",exact:true}).click();
+  await page.reload();
+  await expect(discoveryButton).toBeVisible();
+  await discoveryButton.click();
+  await expect(discoveryDialog.getByPlaceholder("Capture their answer…").first()).toHaveValue("B2B consulting");
+  await expect(discoveryDialog.getByLabel("Question 1",{exact:true})).toHaveValue("What is the decision timeline?");
+  await expect(discoveryDialog.getByLabel("Answer 1",{exact:true})).toHaveValue("Next month");
+  await expect(discoveryDialog.getByPlaceholder("Add meeting notes…")).toHaveValue("Prepare growth proposal");
+  await discoveryDialog.getByRole("button",{name:"Close",exact:true}).click();
+
   await expect(meetingRegister.getByRole("link",{name:"Open Google Maps for Founder CI Lead"}))
     .toHaveAttribute("href","https://maps.app.goo.gl/abcdEFG123");
   await visitWorkspace(page,"/app/leads");
