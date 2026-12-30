@@ -950,11 +950,23 @@ test("admin policy, founder operations, note persistence, Drive, and employee pe
   const discoveryButton=meetingRegister.getByRole("button",{name:"Discovery questions for Founder CI Lead"});
   await discoveryButton.click();
   const discoveryDialog=page.getByRole("dialog",{name:"Discovery questions"});
-  await expect(discoveryDialog.getByRole("button",{name:"Add question"})).toBeVisible();
+  const discoverySection=(name:string)=>discoveryDialog.getByRole("navigation",{name:"Discovery sections"}).getByRole("button",{name,exact:true});
+  await expect(discoveryDialog.getByRole("heading",{name:"Business & market",exact:true})).toBeVisible();
+  await expect(discoverySection("Business & market")).toHaveAttribute("aria-current","step");
+  await expect(discoveryDialog.getByPlaceholder("Capture their answer…")).toHaveCount(4);
   await discoveryDialog.getByPlaceholder("Capture their answer…").first().fill("B2B consulting");
+  await discoveryDialog.getByRole("button",{name:"Next: Project economics"}).click();
+  await expect(discoveryDialog.getByPlaceholder("Capture their answer…")).toHaveCount(3);
+  await discoverySection("Sales & lead funnel").click();
+  await expect(discoveryDialog.getByPlaceholder("Capture their answer…")).toHaveCount(4);
+  await discoverySection("Marketing & growth").click();
+  await expect(discoveryDialog.getByPlaceholder("Capture their answer…")).toHaveCount(4);
+  await discoverySection("Extra questions").click();
+  await expect(discoveryDialog.getByRole("button",{name:"Add question"})).toBeVisible();
   await discoveryDialog.getByRole("button",{name:"Add question"}).click();
   await discoveryDialog.getByLabel("Question 1",{exact:true}).fill("What is the decision timeline?");
   await discoveryDialog.getByLabel("Answer 1",{exact:true}).fill("Next month");
+  await discoverySection("Meeting notes & next steps").click();
   await discoveryDialog.getByPlaceholder("Add meeting notes…").fill("Prepare growth proposal");
   const savedDiscovery=page.waitForResponse(res=>res.url().includes("/meeting-discovery")&&res.request().method()==="PUT");
   await discoveryDialog.getByRole("button",{name:"Save discovery"}).click();
@@ -965,32 +977,34 @@ test("admin policy, founder operations, note persistence, Drive, and employee pe
   await expect(discoveryButton).toBeVisible();
   await discoveryButton.click();
   await expect(discoveryDialog.getByPlaceholder("Capture their answer…").first()).toHaveValue("B2B consulting");
+  await discoverySection("Extra questions").click();
   await expect(discoveryDialog.getByLabel("Question 1",{exact:true})).toHaveValue("What is the decision timeline?");
   await expect(discoveryDialog.getByLabel("Answer 1",{exact:true})).toHaveValue("Next month");
+  await discoverySection("Meeting notes & next steps").click();
   await expect(discoveryDialog.getByPlaceholder("Add meeting notes…")).toHaveValue("Prepare growth proposal");
   await discoveryDialog.getByRole("button",{name:"Close",exact:true}).click();
-
-  // A permanent footer must be a sibling of the scroll body, never an overlay
-  // over notes. Verify contrast and geometry in desktop dark and phone light.
-  if(await page.getByRole("button",{name:"Switch to dark theme"}).count()){
-    await page.getByRole("button",{name:"Switch to dark theme"}).click();
-  }
+  // Test the new side navigation and fixed footer on both desktop and mobile.
+  if(await page.getByRole("button",{name:"Switch to dark theme"}).count())await page.getByRole("button",{name:"Switch to dark theme"}).click();
   const verifyDiscoveryLayout=async(theme:"dark"|"light")=>{
-    const notes=discoveryDialog.getByPlaceholder("Add meeting notes…");
-    await expect(notes).toHaveValue("Prepare growth proposal");
-    await notes.scrollIntoViewIfNeeded();
     const body=discoveryDialog.locator(".aw-directory-modal-content");
     const footer=discoveryDialog.locator(".aw-discovery-footer");
     await expect(footer).toHaveCSS("position","static");
-    await expect(footer).toHaveCSS("background-color",theme==="dark"?"rgb(36, 21, 47)":"rgb(246, 244, 250)");
-    await expect(discoveryDialog.getByRole("button",{name:"Close",exact:true})).toHaveCSS("background-color",theme==="dark"?"rgb(56, 37, 69)":"rgb(238, 232, 246)");
-    await expect(discoveryDialog.getByRole("button",{name:"Add question"})).toHaveCSS("background-color",theme==="dark"?"rgb(56, 37, 69)":"rgb(238, 232, 246)");
+    await expect(footer).toHaveCSS("background-color",theme==="dark"?"rgb(25, 28, 41)":"rgb(246, 246, 250)");
+    await expect(discoveryDialog.getByRole("button",{name:"Close",exact:true})).toHaveCSS("background-color",theme==="dark"?"rgb(25, 28, 41)":"rgb(245, 243, 249)");
+    await expect(discoveryDialog.getByPlaceholder("Capture their answer…").first()).toHaveValue("B2B consulting");
+    await test.info().attach("meeting-discovery-sidebar-"+theme,{body:await discoveryDialog.screenshot({animations:"disabled"}),contentType:"image/png"});
+    await discoverySection("Extra questions").click();
+    await expect(discoveryDialog.getByRole("button",{name:"Add question"})).toHaveCSS("background-color",theme==="dark"?"rgb(25, 28, 41)":"rgb(245, 243, 249)");
+    await discoverySection("Meeting notes & next steps").click();
+    const notes=discoveryDialog.getByPlaceholder("Add meeting notes…");
+    await expect(notes).toHaveValue("Prepare growth proposal");
+    await notes.scrollIntoViewIfNeeded();
     const contentBox=await body.boundingBox(),footerBox=await footer.boundingBox(),notesBox=await notes.boundingBox();
     expect(contentBox).not.toBeNull();expect(footerBox).not.toBeNull();expect(notesBox).not.toBeNull();
     expect(contentBox!.y+contentBox!.height).toBeLessThanOrEqual(footerBox!.y+1);
     expect(notesBox!.y+notesBox!.height).toBeLessThanOrEqual(footerBox!.y+1);
     await expect(discoveryDialog.getByRole("button",{name:"Save discovery"})).toBeInViewport();
-    await test.info().attach("meeting-discovery-"+theme,{body:await discoveryDialog.screenshot({animations:"disabled"}),contentType:"image/png"});
+    await test.info().attach("meeting-discovery-notes-"+theme,{body:await discoveryDialog.screenshot({animations:"disabled"}),contentType:"image/png"});
   };
   const oldViewport=page.viewportSize();
   await discoveryButton.click();
@@ -1377,4 +1391,26 @@ test("unauthenticated dashboard access is denied",async({page})=>{
   expect((await response).status(),"Unauthenticated refresh must be rejected").toBe(401);
   await expect(page).toHaveURL(/\/login/,{timeout:15000});
   await expect(page.locator(".aw-workspace")).toHaveCount(0);
+});
+
+test("approved sign-in design fits desktop and mobile while retaining accessible controls",async({page})=>{
+ for(const size of [{width:1672,height:941},{width:390,height:844}]){
+   await page.setViewportSize(size);
+   await page.goto("/login");
+   await expect(page.getByRole("heading",{name:"Welcome back"})).toBeVisible();
+   await expect(page.getByRole("heading",{name:/Your business,.*in sync\./})).toBeVisible();
+   await expect(page.getByLabel("Login ID")).toBeVisible();
+   await expect(page.getByLabel("Password",{exact:true})).toBeVisible();
+   await expect(page.getByRole("button",{name:"Sign in",exact:true})).toBeVisible();
+   await expect(page.getByText("No public registration. Contact your administrator for access.")).toBeVisible();
+   const widths=await page.evaluate(()=>({document:document.documentElement.scrollWidth,viewport:document.documentElement.clientWidth}));
+   expect(widths.document).toBeLessThanOrEqual(widths.viewport+1);
+   if(size.width>1000)await expect(page.locator(".aw-auth-illustration")).toBeVisible();
+   else await expect(page.locator(".aw-auth-illustration")).toBeHidden();
+   await page.getByRole("button",{name:"Show password"}).click();
+   await expect(page.getByLabel("Password",{exact:true})).toHaveAttribute("type","text");
+   await page.getByRole("button",{name:"Hide password"}).click();
+   await expect(page.getByLabel("Password",{exact:true})).toHaveAttribute("type","password");
+   await test.info().attach("approved-signin-"+size.width,{body:await page.screenshot({animations:"disabled"}),contentType:"image/png"});
+ }
 });
