@@ -78,6 +78,13 @@ async function visitWorkspace(page:Page,path:string){
 
 // The existing role test provisions temporary CI users. Capture snapshots at
 // the authenticated role boundaries without introducing new user credentials.
+async function captureApprovedDesign(page:Page,name:string){
+  if(process.env.UI_BASELINE_ROLE_CAPTURE!=="1")return;
+  const filename=path.resolve(process.cwd(),"artifacts/ui-v2-phase0/approved",name+".png");
+  await mkdir(path.dirname(filename),{recursive:true});
+  await page.screenshot({path:filename,animations:"disabled",fullPage:false});
+}
+
 async function capturePhase0Role(page:Page,role:"founder"|"employee"){
   if(process.env.UI_BASELINE_ROLE_CAPTURE!=="1")return;
   const filename=path.resolve(process.cwd(),"artifacts/ui-v2-phase0/roles",role+"-dashboard-1366.png");
@@ -988,6 +995,7 @@ test("admin policy, founder operations, note persistence, Drive, and employee pe
     await expect(footer).toHaveCSS("background-color","rgb(25, 28, 41)");
     await expect(discoveryDialog.getByRole("button",{name:"Close",exact:true})).toHaveCSS("background-color","rgb(25, 28, 41)");
     await expect(discoveryDialog.getByPlaceholder("Capture their answer…").first()).toHaveValue("B2B consulting");
+    await captureApprovedDesign(page,"discovery-sidebar-"+viewport);
     await test.info().attach("meeting-discovery-sidebar-"+viewport,{body:await discoveryDialog.screenshot({animations:"disabled"}),contentType:"image/png"});
     await discoverySection("Extra questions").click();
     await expect(discoveryDialog.getByRole("button",{name:"Add question"})).toHaveCSS("background-color","rgb(25, 28, 41)");
@@ -1000,6 +1008,7 @@ test("admin policy, founder operations, note persistence, Drive, and employee pe
     expect(contentBox!.y+contentBox!.height).toBeLessThanOrEqual(footerBox!.y+1);
     expect(notesBox!.y+notesBox!.height).toBeLessThanOrEqual(footerBox!.y+1);
     await expect(discoveryDialog.getByRole("button",{name:"Save discovery"})).toBeInViewport();
+    await captureApprovedDesign(page,"discovery-notes-"+viewport);
     await test.info().attach("meeting-discovery-notes-"+viewport,{body:await discoveryDialog.screenshot({animations:"disabled"}),contentType:"image/png"});
   };
   const oldViewport=page.viewportSize();
@@ -1416,6 +1425,7 @@ test("approved sign-in design fits desktop and mobile while retaining accessible
    await expect(page.getByLabel("Password",{exact:true})).toHaveAttribute("type","text");
    await page.getByRole("button",{name:"Hide password"}).click();
    await expect(page.getByLabel("Password",{exact:true})).toHaveAttribute("type","password");
+   await captureApprovedDesign(page,"signin-"+size.width);
    await test.info().attach("approved-signin-"+size.width,{body:await page.screenshot({animations:"disabled"}),contentType:"image/png"});
  }
 });
