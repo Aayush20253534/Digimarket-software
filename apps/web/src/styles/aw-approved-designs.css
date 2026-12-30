@@ -103,7 +103,7 @@ body:has(.aw-workspace[data-theme="light"]) .aw-directory-modal-panel.aw-discove
 /* Sign-in: two-column hero and outlined card, preserving all auth controls. */
 .aw-auth-redesign.aw-auth-compact.aw-theme{
  --aw-canvas:#0b0e1a;--aw-surface:#151929;--aw-muted:#b3b6ca;
- position:relative;isolation:isolate;display:grid!important;grid-template-columns:minmax(0,54%) minmax(0,46%);
+ position:relative;isolation:isolate;display:grid!important;grid-template-columns:minmax(0,1.14fr) minmax(0,1fr);
  min-height:100svh;height:auto;width:100%;overflow:hidden;
  background:radial-gradient(ellipse at 14% 108%,#29214f 0,transparent 41%),radial-gradient(ellipse at 38% -10%,#24203f,transparent 42%),linear-gradient(125deg,#111426,#090d19 65%)!important;
  color:#f8f8fd;padding:clamp(24px,4.5vw,70px);gap:clamp(20px,3vw,50px);align-items:center;
