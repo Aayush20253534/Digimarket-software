@@ -306,7 +306,7 @@ test("lead cycle scopes the register and metrics together and Total includes ear
 
 test("legacy light and system preferences cannot reactivate light mode",async({page})=>{
  await mockWorkspace(page);
- await page.addInitScript(()=>localStorage.setItem("aw-workspace-theme","light"));
+ await page.addInitScript(()=>{if(!localStorage.getItem("aw-workspace-theme"))localStorage.setItem("aw-workspace-theme","light");});
  await page.goto("/app/leads");
  const workspace=page.locator(".aw-workspace");
  await expect(workspace).toHaveAttribute("data-theme","dark");
