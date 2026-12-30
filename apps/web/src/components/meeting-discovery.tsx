@@ -38,7 +38,7 @@ export function MeetingDiscovery({leadId,scheduledAt,businessName,onClose,onSave
    }catch(e){setError(e instanceof Error?e.message:"Unable to save discovery record.");}
    finally{setSaving(false);}
  }
- return <DirectoryModal title="Discovery questions" description={businessName+" · "+new Date(scheduledAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata",dateStyle:"medium",timeStyle:"short"})+" IST"} onClose={close}>
+ return <DirectoryModal title="Discovery questions" description={businessName+" · "+new Date(scheduledAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata",dateStyle:"medium",timeStyle:"short"})+" IST"} onClose={close} panelClassName="aw-discovery-modal" footer={<footer className="aw-discovery-footer"><span>{dirty?"Unsaved changes":record?.updatedAt?<><CheckCircle2 size={15}/>Saved {new Date(record.updatedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})}</>:"No saved discovery yet"}</span><div><button type="button" className="btn-secondary" disabled={saving} onClick={close}>Close</button>{record?.canEdit&&<button type="button" className="btn-primary" disabled={!editable||!dirty} onClick={()=>void save()}><Save size={16}/>{saving?"Saving…":"Save discovery"}</button>}</div></footer>}>
  <section className="aw-discovery">
    <div className="aw-discovery-hero"><ClipboardList size={25}/><div><p>AMPLIFYWORLD · SALES PLAYBOOK</p><h3>Understand before you propose.</h3><span>38-minute conversation · 15 discovery questions</span></div></div>
    <div className="aw-discovery-progress"><strong>{answered} / 15 answered</strong><progress max={15} value={answered}/></div>
@@ -54,6 +54,6 @@ export function MeetingDiscovery({leadId,scheduledAt,businessName,onClose,onSave
      {editable&&<button type="button" className="btn-secondary" disabled={draft.customQuestions.length>=20} onClick={()=>setDraft(v=>({...v,customQuestions:[...v.customQuestions,{question:"",answer:""}]}))}><Plus size={16}/>Add question</button>}
    </div>
    <label className="aw-discovery-section aw-discovery-extras"><h3>Meeting notes & next steps</h3><span className="aw-discovery-helper">Key insights, objections, requested assets, follow-up and agreed next meeting.</span><textarea className="field" rows={5} maxLength={10000} readOnly={!editable} value={draft.notes} placeholder="Add meeting notes…" onChange={e=>{setDraft(v=>({...v,notes:e.target.value}));setSuccess("");}}/></label>
-   <footer className="aw-discovery-footer"><span>{dirty?"Unsaved changes":record?.updatedAt?<><CheckCircle2 size={15}/>Saved {new Date(record.updatedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})}</>:"No saved discovery yet"}</span><div><button type="button" className="btn-secondary" disabled={saving} onClick={close}>Close</button>{record?.canEdit&&<button type="button" className="btn-primary" disabled={!editable||!dirty} onClick={()=>void save()}><Save size={16}/>{saving?"Saving…":"Save discovery"}</button>}</div></footer>
+   
  </section></DirectoryModal>;
 }
