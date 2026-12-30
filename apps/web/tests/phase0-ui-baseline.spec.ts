@@ -32,7 +32,7 @@ const routes=[
  {slug:"profile",href:"/app/profile"},
 ] as const;
 const responsive=new Set<string>(routes.map(r=>r.slug));
-type Palette="dark"|"light";
+type Palette="dark";
 type Captured={role:"admin";route:string;theme:Palette;viewport:{width:number;height:number};
   documentWidth:number;viewportWidth:number;scrollbarColor:string;sidebarLinks:string[];
   screenshot:string};
@@ -76,11 +76,6 @@ async function capture(page:Page,entry:{slug:string;href:string},theme:Palette,
  }
  await expect(workspace,"Protected workspace on "+entry.href+" (actual: "+page.url()+")")
   .toBeVisible({timeout:20000});
- // Client-side theme changes require the real theme button. Setting only
- // localStorage cannot update an already mounted React workspace.
- if(await workspace.getAttribute("data-theme")!==theme){
-  await page.getByRole("button",{name:theme==="dark"?"Switch to dark theme":"Switch to light theme"}).click();
- }
  await expect(workspace).toHaveAttribute("data-theme",theme,{timeout:15000});
  // Font readiness and transitions matter for stable screenshot review. No
  // networkidle wait: the workspace may keep notification connections alive.
@@ -106,7 +101,7 @@ async function capture(page:Page,entry:{slug:string;href:string},theme:Palette,
  },null,2),"utf8");
 }
 
-test("Phase 0 capture: existing admin navigation, two themes, and responsive surfaces",async({page})=>{
+test("Phase 0 capture: dark-only admin navigation and responsive surfaces",async({page})=>{
  test.skip(!enabled,"Baseline only runs after the isolated password-rotation integration suite.");
  test.setTimeout(600000);
  page.setDefaultTimeout(20000);
@@ -144,40 +139,22 @@ test("Phase 0 capture: existing admin navigation, two themes, and responsive sur
  expect(darkRoot.bodyBackground).toBe("rgb(14, 17, 25)");
  expect(darkRoot.scrollbar).not.toBe("auto");
  const captures:Captured[]=[];
- // Verify the existing theme control and browser storage behavior without
- // modifying application code. Phase 1 is allowed to replace its CSS.
- // The default appearance is already verified above. Toggle using the
- // actual control rather than forcing a second immediate dark reload.
- await page.getByRole("button",{name:"Switch to light theme"}).click();
- await expect(page.locator(".aw-workspace")).toHaveAttribute("data-theme","light");
- await expect(page.locator("html")).toHaveAttribute("data-aw-theme","light");
- const lightRoot=await page.evaluate(()=>({
-   background:getComputedStyle(document.documentElement).backgroundColor,
-   bodyBackground:getComputedStyle(document.body).backgroundColor,
-   scrollbar:getComputedStyle(document.documentElement).scrollbarColor,
- }));
- expect(lightRoot.background).toBe("rgb(246, 246, 247)");
- expect(lightRoot.bodyBackground).toBe("rgb(246, 246, 247)");
- expect(lightRoot.scrollbar).not.toBe("auto");
- expect(lightRoot.scrollbar).not.toBe(darkRoot.scrollbar);
- expect(await page.evaluate(()=>localStorage.getItem("aw-workspace-theme"))).toBe("light");
- // The capture suite runs in a fresh isolated API process after the long
- // functional suite so authentication request quotas cannot leak between them.
+ // Legacy preferences must never switch the workspace away from dark.
+ await expect(page.getByRole("button",{name:/Switch to (light|dark) theme/})).toHaveCount(0);
+ await page.evaluate(()=>localStorage.setItem("aw-workspace-theme","light"));
  await settledLeadWorkspace();
  const refreshed=page.waitForResponse(response=>new URL(response.url()).pathname==="/api/v1/auth/refresh"&&response.request().method()==="POST");
  await page.reload();
- expect((await refreshed).status(),"Authenticated refresh during theme persistence reload").toBe(200);
+ expect((await refreshed).status(),"Authenticated refresh during legacy theme migration").toBe(200);
  await settledLeadWorkspace();
- await expect(workspace).toHaveAttribute("data-theme","light");
- await page.getByRole("button",{name:"Switch to dark theme"}).click();
  await expect(workspace).toHaveAttribute("data-theme","dark");
  await expect(page.locator("html")).toHaveAttribute("data-aw-theme","dark");
- expect(await page.evaluate(()=>localStorage.getItem("aw-workspace-theme"))).toBe("dark");
+ await expect.poll(()=>page.evaluate(()=>localStorage.getItem("aw-workspace-theme"))).toBe("dark");
 
  // Diagnostic screenshots are best-effort, unlike the functional workflow
  // test immediately before this run. If a long sequence loses its isolated
  // browser session, retain evidence and record the exact incomplete route.
- // Alternate themes early so partial evidence includes BOTH appearances.
+ // Capture the dark appearance at both desktop and mobile sizes.
  const incomplete:{route:string;theme:Palette;viewport:string;reason:string}[]=[];
  let consecutiveErrors=0;
  let stopped=false;
@@ -200,7 +177,7 @@ test("Phase 0 capture: existing admin navigation, two themes, and responsive sur
  const priority=new Set(["overview","messages","settings","profile","finance","reports"]);
  const captureRoutes=[...routes.filter(x=>priority.has(x.slug)),...routes.filter(x=>!priority.has(x.slug))];
  captureLoop: for(const entry of captureRoutes){
-  for(const theme of ["dark","light"] as const){
+  for(const theme of ["dark"] as const){
    await attempt(entry,theme,{width:1440,height:900});
    if(consecutiveErrors>=3){stopped=true;break captureLoop;}
    if(responsive.has(entry.slug)){
@@ -221,8 +198,8 @@ test("Phase 0 capture: existing admin navigation, two themes, and responsive sur
    isolatedCiData:true,screenshots:captures.length,captures,incomplete,
  },null,2)+"\n","utf8");
  // The full workflow coverage is enforced by workspace.spec.ts. This test
- // enforces a usable cross-theme visual sample, not completion of all screenshots.
+ // enforces a usable responsive dark visual sample, not completion of all screenshots.
  expect(captures.length).toBeGreaterThanOrEqual(6);
- expect(new Set(captures.map(x=>x.theme))).toEqual(new Set(["dark","light"]));
+ expect(new Set(captures.map(x=>x.theme))).toEqual(new Set(["dark"]));
  expect(captures.some(x=>x.viewport.width<=390)).toBe(true);
 });
