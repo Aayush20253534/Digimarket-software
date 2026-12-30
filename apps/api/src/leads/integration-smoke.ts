@@ -345,6 +345,16 @@ try{
  assert.equal(restoredReferral.source,"REFERRAL");
  assert.equal((await crm.list(founder,{source:"REFERRAL",limit:30})).items[0]?.id,referral.id);
 
+ // Google Ads is separately selectable and survives future WhatsApp messages.
+ const google=await crm.create(founder,{phone:"919812340504",source:"GOOGLE_ADS"});
+ assert.equal(google.source,"GOOGLE_ADS");
+ assert.equal((await crm.list(founder,{source:"GOOGLE_ADS",limit:30})).items[0]?.id,google.id);
+ assert.equal((await crm.ingestWhatsApp(org.id,owner.id,"919812340504")).created,false);
+ assert.equal((await crm.detail(founder,google.id)).source,"GOOGLE_ADS");
+ const editedGoogle=await crm.update(founder,google.id,{version:google.version,source:"REFERRAL"});
+ const restoredGoogle=await crm.update(founder,google.id,{version:editedGoogle.version,source:"GOOGLE_ADS"});
+ assert.equal(restoredGoogle.source,"GOOGLE_ADS");
+
  console.info("Module 7 PASS: phone-only lead, shared editing, atomic Approved conversion, history, webhook dedupe, tenant isolation and import.");
 
  // Cross-cycle follow-ups must be paginated in global date/temperature order.

@@ -24,10 +24,11 @@ describe("shared API contracts", () => {
 });
 
 describe("lead acquisition sources",()=>{
- it("allows manual lead capture as Cold Call, Meta Leads or Referral",()=>{
+ it("allows manual lead capture as Cold Call, Meta Leads, Referral or Google Ads",()=>{
   expect(leadCreateSchema.parse({phone:"+919876543210",source:"COLD_CALL"}).source).toBe("COLD_CALL");
   expect(leadCreateSchema.parse({phone:"+919876543211",source:"META_LEADS"}).source).toBe("META_LEADS");
   expect(leadCreateSchema.parse({phone:"+919876543213",source:"REFERRAL"}).source).toBe("REFERRAL");
+  expect(leadCreateSchema.parse({phone:"+919876543214",source:"GOOGLE_ADS"}).source).toBe("GOOGLE_ADS");
   expect(leadCreateSchema.parse({phone:"+919876543212"}).source).toBeUndefined();
  });
  it("rejects unknown sources rather than silently creating inconsistent labels",()=>{
@@ -40,6 +41,8 @@ describe("lead acquisition sources",()=>{
   expect(leadUpdateSchema.parse({version:1,source:"REFERRAL"}).source).toBe("REFERRAL");
   expect(leadListQuerySchema.parse({source:"COLD_CALL"}).source).toBe("COLD_CALL");
   expect(leadListQuerySchema.parse({source:"REFERRAL"}).source).toBe("REFERRAL");
+  expect(leadListQuerySchema.parse({source:"GOOGLE_ADS"}).source).toBe("GOOGLE_ADS");
+  expect(leadUpdateSchema.parse({version:1,source:"GOOGLE_ADS"}).source).toBe("GOOGLE_ADS");
  });
 });
 

@@ -40,5 +40,5 @@ Use an approved WhatsApp Business Platform / Meta Cloud API account. An ordinary
 ## CRM lead source categories
 
 - Leads created from incoming messages via the authenticated WhatsApp webhook are recorded as **Meta Leads**. This category denotes the WhatsApp/Meta capture channel, not proof of a paid ad click.
-- Manually created leads require selecting **Cold Call** or **Meta Leads** in Add Lead. Imported CSV rows may include `source` with `COLD_CALL` or `META_LEADS`; missing source defaults to Cold Call.
-- The rollout migration relabels existing `WHATSAPP` sources to `META_LEADS` and previously unclassified records to `COLD_CALL`. Existing phone-number matches remain unchanged and are not duplicated or automatically reclassified.
+- Manually created leads require selecting **Cold Call**, **Meta Leads**, **Referral**, or **Google Ads** in Add Lead. Imported CSV rows may include `source` with `COLD_CALL`, `META_LEADS`, `REFERRAL`, or `GOOGLE_ADS`; missing source defaults to Cold Call.
+- The rollout migration relabels existing `WHATSAPP` sources to `META_LEADS` and previously unclassified records to `COLD_CALL`. Existing phone-number matches are not duplicated. Manually attributed Referral and Google Ads sources are preserved when an existing contact messages via WhatsApp.

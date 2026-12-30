@@ -156,7 +156,7 @@ export type MeetingDiscoverySave=z.infer<typeof meetingDiscoverySaveSchema>;
 export const meetingConflictQuerySchema=z.strictObject({id:z.uuid(),on:z.iso.date(),time:z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/),duration:z.coerce.number().int().min(15).max(480)});
 export type MeetingListQuery=z.infer<typeof meetingListQuerySchema>;
 export type MeetingConflictQuery=z.infer<typeof meetingConflictQuerySchema>;
-export const leadSourceSchema = z.enum(["COLD_CALL","META_LEADS","REFERRAL"]);
+export const leadSourceSchema = z.enum(["COLD_CALL","META_LEADS","REFERRAL","GOOGLE_ADS"]);
 export const leadCreateSchema = z.strictObject({
  phone:z.string().trim().min(7).max(40),
  source:leadSourceSchema.optional(),

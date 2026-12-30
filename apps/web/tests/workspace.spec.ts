@@ -796,6 +796,7 @@ test("admin policy, founder operations, note persistence, Drive, and employee pe
   await expect(leadDialog.getByLabel("Phone number")).toBeVisible();
   await expect(leadDialog.getByLabel("Lead source")).toHaveValue("COLD_CALL");
   await expect(leadDialog.getByRole("option",{name:"Referral"})).toHaveCount(1);
+  await expect(leadDialog.getByRole("option",{name:"Google Ads"})).toHaveCount(1);
   await expect(leadDialog.getByLabel("Business name")).toHaveCount(0);
   const leadPosition=await leadDialog.boundingBox();
   expect(leadPosition).not.toBeNull();
@@ -805,11 +806,12 @@ test("admin policy, founder operations, note persistence, Drive, and employee pe
   await expect(leadDialog).toHaveCount(0);
   await page.getByRole("button",{name:"Add lead"}).click();
   await leadDialog.getByLabel("Phone number").fill("9876543210");
-  await leadDialog.getByLabel("Lead source").selectOption("META_LEADS");
+  await leadDialog.getByLabel("Lead source").selectOption("GOOGLE_ADS");
   await leadDialog.getByRole("button",{name:"Add to PENDING"}).click();
   await expect(page.getByRole("dialog",{name:"Add lead"})).toHaveCount(0);
   await expect(page.getByRole("heading",{name:/Lead: Lead/})).toBeVisible();
-  await expect(page.getByText(/Source: Meta Leads/)).toBeVisible();
+  await expect(page.getByText(/Source: Google Ads/)).toBeVisible();
+  await expect(page.locator("#edit-source")).toHaveValue("GOOGLE_ADS");
   const freshLeadRow=page.getByRole("table",{name:"Leads directory"}).locator("tbody tr")
     .filter({has:page.locator(".aw-lead-action")});
   await expect(freshLeadRow).toHaveCount(1);

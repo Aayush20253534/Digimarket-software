@@ -4,7 +4,7 @@ import type {Principal} from "../auth/service";
 import {forbidden,invalid} from "../auth/errors";
 
 export type LeadAnalyticsQuery={
- from:string;to:string;source?:"META_LEADS"|"COLD_CALL"|"REFERRAL"|"OTHER";stage?:string;
+ from:string;to:string;source?:"META_LEADS"|"COLD_CALL"|"REFERRAL"|"GOOGLE_ADS"|"OTHER";stage?:string;
  assignedToId?:string;businessType?:string;location?:string;q?:string;
  page:number;limit:number;
 };
@@ -25,7 +25,7 @@ const safeCsv=(value:unknown)=>{
  return '"'+(/^\s*[=+@\-\t\r]/.test(string)?"'":"")+string.replaceAll('"','""')+'"';
 };
 const acquisition=(source:string|null)=>source==="META_LEADS"||source==="WHATSAPP"?"META_LEADS":
- source==="COLD_CALL"||!source?"COLD_CALL":source==="REFERRAL"?"REFERRAL":"OTHER";
+ source==="COLD_CALL"||!source?"COLD_CALL":source==="REFERRAL"?"REFERRAL":source==="GOOGLE_ADS"?"GOOGLE_ADS":"OTHER";
 export class LeadAnalyticsService{
  constructor(private readonly db:PrismaClient){}
  private scoped(a:Principal,q:LeadAnalyticsQuery):Prisma.LeadWhereInput{
@@ -34,7 +34,7 @@ export class LeadAnalyticsService{
   return {organizationId:a.organizationId,deletedAt:null,
    createdAt:agencyTimestampRange(q),
    ...(q.source?{AND:[{OR:q.source==="META_LEADS"?[{source:"META_LEADS"},{source:"WHATSAPP"}]:
-     q.source==="COLD_CALL"?[{source:"COLD_CALL"},{source:null}]:q.source==="REFERRAL"?[{source:"REFERRAL"}]:[{source:{notIn:["META_LEADS","WHATSAPP","COLD_CALL","REFERRAL"]}}]}]}:{}),
+     q.source==="COLD_CALL"?[{source:"COLD_CALL"},{source:null}]:q.source==="REFERRAL"?[{source:"REFERRAL"}]:q.source==="GOOGLE_ADS"?[{source:"GOOGLE_ADS"}]:[{source:{notIn:["META_LEADS","WHATSAPP","COLD_CALL","REFERRAL","GOOGLE_ADS"]}}]}]}:{}),
    ...(q.stage?{status:q.stage as Prisma.EnumLeadStageFilter["equals"]}:{}),
    ...(q.assignedToId?{assignedToId:q.assignedToId}:{}),
    ...(q.businessType?{businessType:q.businessType}:{}),
@@ -103,7 +103,7 @@ export class LeadAnalyticsService{
     period==="weekly"?weekStart(x.createdAt):businessCycle(agencyToday(x.createdAt)).key);
    return rows.sort((a,b)=>a.name.localeCompare(b.name));
   };
-  const sources=["META_LEADS","COLD_CALL","REFERRAL","OTHER"].map(name=>{
+  const sources=["META_LEADS","COLD_CALL","REFERRAL","OTHER","GOOGLE_ADS"].map(name=>{
    const items=leads.filter(x=>acquisition(x.source)===name);
    const aCount=items.filter(x=>(x.status==="APPROVED"||x.status==="EXPIRED")).length;
    const cCount=items.filter(x=>(x.status==="APPROVED"||x.status==="EXPIRED")&&x.convertedClient).length;
@@ -139,7 +139,7 @@ export class LeadAnalyticsService{
   return {from:q.from,to:q.to,asOf:now.toISOString(),
    summary:{total,approved:approved.length,converted:converted.length,
     approvalRate:percentage(approved.length,total),conversionRate:percentage(converted.length,total),
-    meta:sources[0].total,cold:sources[1].total,referral:sources[2].total,meetings:funnel[1].count,
+    meta:sources[0].total,cold:sources[1].total,referral:sources[2].total,googleAds:sources[4].total,meetings:funnel[1].count,
     decisionPending:stages.find(x=>x.name==="DECISION_PENDING")?.count??0,
     agreementPending:stages.find(x=>x.name==="AGREEMENT_PENDING")?.count??0,
     dormant:stages.find(x=>x.name==="DORMANT")?.count??0,

@@ -87,6 +87,19 @@ describe("Lead Analytics",()=>{
    const exported=await subject.csv(a,referralQuery);
    expect(exported.csv).toContain('"REFERRAL"');
   });
+ it("reports and exports Google Ads separately with exact source filtering",async()=>{
+   const {subject,findMany}=service();
+   findMany.mockResolvedValue([{...rows[0],source:"GOOGLE_ADS"}]);
+   const a=actor(["reports.business.read","leads.read"]);
+   const googleQuery={...query,source:"GOOGLE_ADS" as const};
+   const result=await subject.report(a,googleQuery);
+   expect(result.summary.googleAds).toBe(1);
+   expect(result.sources.find(x=>x.name==="GOOGLE_ADS")?.total).toBe(1);
+   expect(result.sources.find(x=>x.name==="OTHER")?.total).toBe(0);
+   expect(result.items[0].source).toBe("GOOGLE_ADS");
+   expect(findMany).toHaveBeenCalledWith(expect.objectContaining({where:expect.objectContaining({AND:[{OR:[{source:"GOOGLE_ADS"}]}]})}));
+   expect((await subject.csv(a,googleQuery)).csv).toContain('"GOOGLE_ADS"');
+ });
   it("escapes spreadsheet formulas in exports",async()=>{
   const {subject,findMany}=service();
   findMany.mockResolvedValueOnce([{...rows[0],businessName:"=HYPERLINK(\"https://example.test\")"}]);

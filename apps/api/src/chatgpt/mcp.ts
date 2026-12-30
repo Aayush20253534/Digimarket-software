@@ -36,7 +36,7 @@ const mutate = (name: string, description: string, properties: Record<string, Js
 export const CHATGPT_TOOLS: ToolDefinition[] = [
   read("get_crm_overview", "Live, tenant-scoped CRM totals. No advertising spend."),
   read("list_leads", "Paginate leads with optional stage and source. Phone is withheld unless explicitly authorized.",
-    { stage: field("string", "One of the CRM lead stages"), source: field("string", "COLD_CALL, META_LEADS, REFERRAL"),
+    { stage: field("string", "One of the CRM lead stages"), source: field("string", "COLD_CALL, META_LEADS, REFERRAL, GOOGLE_ADS"),
       q: field("string", "Business search"), cursor: uuid, limit,
       includePhone: field("boolean", "Return phone numbers only when contact scope permits") }),
   read("get_lead_details", "Safe lead fields, version, schedules and non-sensitive activity history",
@@ -52,11 +52,11 @@ export const CHATGPT_TOOLS: ToolDefinition[] = [
   read("list_clients", "Authorized client list, contacts redacted by default",
     { q: field("string", "Business search"), status: field("string", "ACTIVE, PAUSED, ARCHIVED"),
       cursor: uuid, limit, includePhone: field("boolean", "Explicitly request permitted client contact data") }),
-  read("get_lead_source_report", "Counts per CRM source; source META_LEADS is NOT proof of paid Meta advertising.",
+  read("get_lead_source_report", "Counts per CRM source; source labels META_LEADS and GOOGLE_ADS are NOT proof of paid campaign attribution.",
     { from: day, to: day }, ["from", "to"]),
   mutate("create_lead", "Create a lead using the established CRM service and duplicate rules",
     { phone: field("string", "Customer phone, required by CRM"),
-      source: field("string", "COLD_CALL, META_LEADS, REFERRAL") }, ["phone"]),
+      source: field("string", "COLD_CALL, META_LEADS, REFERRAL, GOOGLE_ADS") }, ["phone"]),
   mutate("update_lead", "Edit allowed contact or business fields with optimistic concurrency",
     { id: uuid, version, businessName: field("string", "Business name"),
       contactName: field("string", "Contact name"), businessType: field("string", "Business type"),
@@ -244,7 +244,7 @@ export async function callCrmTool(auth: AuthService, grant: GrantIdentity,
             convertedClients: tallies.get(g.source ?? "UNKNOWN") ?? 0 })),
           complete: converted.length <= 10000,
           paidAttributionStatus: "UNAVAILABLE",
-          caveat: "META_LEADS is a CRM channel label, not verified paid Meta campaign attribution." };
+          caveat: "META_LEADS and GOOGLE_ADS are CRM channel labels, not verified paid campaign attribution." };
       }
       case "create_lead": {
         const input = checked(createLeadInput, args);
