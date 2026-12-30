@@ -16,8 +16,8 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "AmplifyWorld Workspace", statusBarStyle: "black-translucent" },
 };
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#160D24" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#0e1119" };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="en"><body><AuthProvider><PWAProvider>{children}</PWAProvider></AuthProvider></body></html>;
+  return <html lang="en" data-aw-theme="dark"><body><AuthProvider><PWAProvider>{children}</PWAProvider></AuthProvider></body></html>;
 }
