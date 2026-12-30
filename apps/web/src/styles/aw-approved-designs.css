@@ -111,7 +111,7 @@ body:has(.aw-workspace[data-theme="light"]) .aw-directory-modal-panel.aw-discove
 .aw-auth-redesign.aw-auth-compact.aw-theme::before{content:"";position:absolute;z-index:-1;pointer-events:none;inset:-18% auto auto -12%;width:59vw;height:50vh;border-radius:0 0 100% 0;border-right:1px solid #7c60bc;background:linear-gradient(155deg,transparent 50%,#5c45a02c 100%)}
 .aw-auth-redesign.aw-auth-compact .aw-reference-visual{
  display:flex!important;position:relative;flex-direction:column;justify-content:center;align-self:stretch;gap:clamp(16px,1.6vw,27px);
- min-height:0!important;max-height:none!important;width:100%;padding:0!important;background:none!important;overflow:visible!important;
+ min-height:0!important;height:auto!important;max-height:none!important;width:100%;padding:0!important;background:none!important;overflow:visible!important;
 }
 .aw-auth-redesign .aw-reference-visual::before,.aw-auth-redesign .aw-reference-visual::after{display:none!important}
 .aw-auth-redesign-brand{display:flex;flex-direction:column;align-items:flex-start;gap:5px;text-decoration:none;color:#c2b4e4;width:fit-content}
