@@ -55,7 +55,65 @@
 .aw-discovery-question label{display:grid;gap:5px;font-size:12px;font-weight:700}
 .aw-discovery-question textarea,.aw-discovery-extras textarea{resize:vertical;width:100%;min-width:0;line-height:1.5}
 .aw-discovery-question button{justify-self:start}
-.aw-discovery-footer{position:sticky;bottom:0;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-top:1px solid var(--ui-border,#715394);background:var(--ui-panel,inherit);padding:10px 0}
+.aw-discovery-footer{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-top:1px solid var(--discovery-border);background:var(--discovery-raised);padding:14px 22px;box-sizing:border-box;min-width:0}
 .aw-discovery-footer>span,.aw-discovery-footer>div,.aw-discovery-launch{display:inline-flex;align-items:center;gap:6px;font-size:12px}
 .aw-discovery-launch{white-space:nowrap;font-weight:700}.aw-discovery-footer>span{color:var(--ui-muted)}
-@media(max-width:640px){.aw-discovery-hero{padding:12px}.aw-discovery-footer{position:static}.aw-discovery-footer>div{width:100%;justify-content:flex-end}.aw-discovery-section{padding:9px}.aw-discovery-question{padding:8px}}
+@media(max-width:640px){.aw-discovery-hero{padding:12px}.aw-discovery-footer>div{width:100%;justify-content:flex-end}.aw-discovery-section{padding:9px}.aw-discovery-question{padding:8px}}
+
+/* Discovery is portaled outside the workspace. Define scoped, opaque theme
+   colors and give the header, scroll body and actions independent flex slots. */
+.aw-directory-modal-panel.aw-discovery-modal{
+ --discovery-bg:#190f24;--discovery-raised:#24152f;--discovery-input:#10091b;
+ --discovery-text:#f4eafd;--discovery-muted:#c2b0d3;--discovery-border:#644477;
+ --discovery-secondary:#382545;--discovery-secondary-hover:#513463;
+ --discovery-primary:#6943c5;--discovery-primary-hover:#8055de;--discovery-primary-text:#fff;
+ --discovery-highlight:#ad7af7;--discovery-badge:#332044;
+ background:var(--discovery-bg)!important;color:var(--discovery-text)!important;border-color:var(--discovery-border)!important;
+}
+body:has(.aw-workspace[data-theme="light"]) .aw-directory-modal-panel.aw-discovery-modal{
+ --discovery-bg:#fff;--discovery-raised:#f6f4fa;--discovery-input:#fff;
+ --discovery-text:#252034;--discovery-muted:#60566e;--discovery-border:#d6cce4;
+ --discovery-secondary:#eee8f6;--discovery-secondary-hover:#e5daee;
+ --discovery-primary:#5732b4;--discovery-primary-hover:#714bc9;--discovery-primary-text:#fff;
+ --discovery-highlight:#7444bd;--discovery-badge:#eee5f8;
+}
+.aw-directory-modal-panel.aw-discovery-modal>.aw-directory-modal-header{flex:0 0 auto;background:var(--discovery-raised);border-color:var(--discovery-border)}
+.aw-directory-modal-panel.aw-discovery-modal>.aw-directory-modal-header h2{color:var(--discovery-text)}
+.aw-directory-modal-panel.aw-discovery-modal>.aw-directory-modal-header p{color:var(--discovery-muted)}
+.aw-directory-modal-panel.aw-discovery-modal .aw-directory-modal-dismiss{background:var(--discovery-secondary);border-color:var(--discovery-border);color:var(--discovery-text)}
+.aw-directory-modal-panel.aw-discovery-modal .aw-directory-modal-dismiss:hover{background:var(--discovery-secondary-hover)}
+.aw-directory-modal-panel.aw-discovery-modal>.aw-directory-modal-content{
+ flex:1 1 auto;min-height:0;min-width:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
+ padding:18px 22px 24px;scroll-padding-bottom:16px;scrollbar-gutter:stable;
+}
+.aw-discovery-modal .aw-discovery-section{border-color:var(--discovery-border)}
+.aw-discovery-modal .aw-discovery-helper,.aw-discovery-modal .aw-discovery-question span,.aw-discovery-modal .aw-discovery-footer>span{color:var(--discovery-muted)}
+.aw-discovery-modal .aw-discovery-section summary{color:var(--discovery-text)}
+.aw-discovery-modal .aw-discovery-section summary span{color:var(--discovery-text);background:var(--discovery-badge)}
+.aw-discovery-modal .aw-discovery-question{border-left-color:var(--discovery-highlight)}
+.aw-discovery-modal .aw-directory-modal-content label{color:var(--discovery-text)!important}
+.aw-discovery-modal .aw-directory-modal-content .field{background:var(--discovery-input)!important;color:var(--discovery-text)!important;border-color:var(--discovery-border)!important}
+.aw-discovery-modal .aw-directory-modal-content .field::placeholder{color:var(--discovery-muted)!important}
+.aw-discovery-modal .aw-directory-modal-content .field:focus-visible{outline-color:var(--discovery-highlight)!important}
+.aw-discovery-modal .aw-discovery-footer>span{flex:1 1 140px;line-height:1.45;overflow-wrap:anywhere}
+.aw-discovery-modal .aw-discovery-footer>div{flex:0 0 auto;gap:8px}
+.aw-discovery-modal .btn-secondary,.aw-discovery-modal .btn-primary{
+ display:inline-flex;justify-content:center;align-items:center;gap:8px;min-height:42px;
+ padding:9px 15px;border-radius:9px;border:1px solid var(--discovery-border)!important;
+ font-weight:700;font-size:13px;cursor:pointer;
+}
+.aw-discovery-modal .btn-secondary{background:var(--discovery-secondary)!important;color:var(--discovery-text)!important}
+.aw-discovery-modal .btn-secondary:not(:disabled):hover{background:var(--discovery-secondary-hover)!important}
+.aw-discovery-modal .btn-primary{background:var(--discovery-primary)!important;color:var(--discovery-primary-text)!important;border-color:var(--discovery-primary)!important}
+.aw-discovery-modal .btn-primary:not(:disabled):hover{background:var(--discovery-primary-hover)!important}
+.aw-discovery-modal button:disabled{opacity:.6;cursor:not-allowed}
+.aw-discovery-modal button:focus-visible{outline:2px solid var(--discovery-highlight);outline-offset:2px}
+.aw-discovery-modal .aw-discovery-extras>.btn-secondary{justify-self:start}
+@media(max-width:640px){
+ .aw-directory-modal-panel.aw-discovery-modal>.aw-directory-modal-content{padding:12px 12px 18px;scrollbar-gutter:auto}
+ .aw-discovery-modal .aw-discovery-footer{padding:10px 12px max(10px,env(safe-area-inset-bottom));gap:7px}
+ .aw-discovery-modal .aw-discovery-footer>span{flex:1 0 100%;font-size:11px}
+ .aw-discovery-modal .aw-discovery-footer>div{display:flex;flex:1 1 100%;width:100%}
+ .aw-discovery-modal .aw-discovery-footer button{flex:1;min-width:0}
+ .aw-discovery-modal .aw-discovery-hero h3{font-size:1rem}
+}
