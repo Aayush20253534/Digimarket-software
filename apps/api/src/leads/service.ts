@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { Prisma, type PrismaClient } from "@digimarket/db";
-import {leadCycleTimestampRange,agencyToday} from "@digimarket/contracts";
-import type { LeadCreateInput, LeadUpdateInput, LeadListQuery, LeadBulkDeleteInput, FollowUpListQuery, LeadTemperature, MeetingListQuery, MeetingConflictQuery } from "@digimarket/contracts";
+import {leadCycleTimestampRange,agencyToday,meetingDiscoveryDataSchema} from "@digimarket/contracts";
+import type { LeadCreateInput, LeadUpdateInput, LeadListQuery, LeadBulkDeleteInput, FollowUpListQuery, LeadTemperature, MeetingListQuery, MeetingConflictQuery, MeetingDiscoverySave } from "@digimarket/contracts";
 import type { Principal } from "../auth/service";
 import { AuthError, forbidden, invalid } from "../auth/errors";
 
@@ -284,6 +284,43 @@ export class LeadsService {
      ...(input.cursor?{cursor:{id:input.cursor},skip:1}:{}),orderBy:[{createdAt:"desc"},{id:"desc"}],select:{id:true,leadId:true,createdAt:true,note:true,metadata:true,lead:{select:{businessName:true,contactName:true,status:true}}}})]);
    const items=rows.slice(0,input.limit);
    return {items,total,nextCursor:rows.length>input.limit?items.at(-1)?.id??null:null};
+ }
+ /** The existing immutable activity trail stores each saved discovery revision. */
+ private async discoveryRevision(db:Tx|PrismaClient,id:string,scheduledAt:string){
+   return db.leadActivity.findFirst({where:{leadId:id,AND:[
+     {metadata:{path:["meetingDiscovery"],equals:true}},
+     {metadata:{path:["scheduledAt"],equals:scheduledAt}}
+   ]},orderBy:[{createdAt:"desc"},{id:"desc"}],select:{id:true,metadata:true,createdAt:true}});
+ }
+ async meetingDiscovery(a:Principal,id:string,scheduledAt:string){
+   const lead=await this.find(a,id);
+   const active=lead.status==="MEETING_PROCESS"&&lead.meetingAt?.toISOString()===scheduledAt;
+   if(!active){
+     const history=await this.db.leadActivity.findFirst({where:{leadId:id,AND:[
+       {metadata:{path:["meetingEvent"],equals:"recorded"}},
+       {metadata:{path:["scheduledAt"],equals:scheduledAt}}
+     ]},select:{id:true}});
+     if(!history)throw missing();
+   }
+   const latest=await this.discoveryRevision(this.db,id,scheduledAt);
+   const metadata=latest?.metadata as {data?:unknown}|null|undefined;
+   const parsed=meetingDiscoveryDataSchema.safeParse(metadata?.data);
+   return {revision:latest?.id??null,updatedAt:latest?.createdAt??null,data:parsed.success?parsed.data:{answers:[],customQuestions:[],notes:""},canEdit:active&&this.canEdit(a,lead)&&!a.roles.some(r=>r==="ADMIN"||r==="SUPER_ADMIN")};
+ }
+ async saveMeetingDiscovery(a:Principal,id:string,input:MeetingDiscoverySave){
+   const lead=await this.find(a,id);
+   if(!this.canEdit(a,lead)||a.roles.some(r=>r==="ADMIN"||r==="SUPER_ADMIN"))throw forbidden();
+   return this.db.$transaction(async tx=>{
+     // Row lock and optimistic revision prevent concurrent overwrites and stale schedule writes.
+     const locked=await tx.lead.updateMany({where:{id,organizationId:a.organizationId,deletedAt:null,status:"MEETING_PROCESS",meetingAt:new Date(input.scheduledAt),version:lead.version},data:{version:{increment:1}}});
+     if(locked.count!==1)throw clash();
+     const latest=await this.discoveryRevision(tx,id,input.scheduledAt);
+     if((latest?.id??null)!==input.revision)throw clash();
+     const saved=await tx.leadActivity.create({data:{leadId:id,actorId:a.userId,kind:"DETAILS_UPDATED",
+       metadata:{meetingDiscovery:true,scheduledAt:input.scheduledAt,data:input.data}}});
+     await tx.auditLog.create({data:{organizationId:a.organizationId,actorId:a.userId,action:"leads.meeting_discovery_saved",entityType:"Lead",entityId:id}});
+     return {revision:saved.id,updatedAt:saved.createdAt,data:input.data,canEdit:true};
+   });
  }
  async meetingConflicts(a:Principal,input:MeetingConflictQuery){
    const lead=await this.find(a,input.id);if(!this.canEdit(a,lead))throw forbidden();
