@@ -124,6 +124,35 @@ export const meetingListQuerySchema=z.strictObject({
  temperature:leadTemperatureSchema.optional(),type:meetingTypeSchema.optional(),
  from:z.iso.date().optional(),to:z.iso.date().optional(),month:z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional(),
 }).refine(q=>!q.from||!q.to||q.from<=q.to,"End date precedes start date");
+
+/** Stable discovery IDs are retained across future wording changes. */
+export const meetingDiscoveryQuestions = [
+ {id:"scope",section:"Business & market",title:"Services & scope",question:"What services and solutions do you offer, and which types of projects do you undertake?"},
+ {id:"ideal_customer",section:"Business & market",title:"Ideal customer & priority segment",question:"Who is your ideal customer, and which customer or industry segments are most valuable to you?"},
+ {id:"geography",section:"Business & market",title:"Service geography",question:"Which locations can you serve today, and which new markets would you like to enter?"},
+ {id:"repeat",section:"Business & market",title:"New vs repeat business",question:"How much business comes from new customers versus repeat orders, upgrades or renewals?"},
+ {id:"economics",section:"Project economics",title:"Average and minimum project value",question:"What is your typical order/project value and minimum profitable size? If comfortable, what is the approximate gross contribution?"},
+ {id:"capacity",section:"Project economics",title:"Capacity & delivery",question:"How many new projects or customers can you fulfil per month, and what is the usual delivery timeline?"},
+ {id:"proof",section:"Project economics",title:"Differentiation & proof",question:"Why do customers choose you, and what case studies, testimonials or project results can demonstrate that?"},
+ {id:"sources",section:"Sales & lead funnel",title:"Current lead sources",question:"Where do your enquiries currently come from, and which sources generate the best opportunities?"},
+ {id:"volume",section:"Sales & lead funnel",title:"Monthly volume & quality",question:"Approximately how many enquiries do you receive monthly, and what makes one a qualified opportunity?"},
+ {id:"conversion",section:"Sales & lead funnel",title:"Enquiry-to-order conversion",question:"Of those enquiries, how many typically turn into quotations and confirmed orders?"},
+ {id:"cycle",section:"Sales & lead funnel",title:"Sales cycle & follow-up",question:"What happens after an enquiry arrives, who handles follow-ups, and how long does it usually take to close?"},
+ {id:"digital",section:"Marketing & growth",title:"Digital presence & past campaigns",question:"Which website, social channels, Google listing or paid campaigns do you currently use, and what results have you seen?"},
+ {id:"goals",section:"Marketing & growth",title:"90-day growth objective",question:"What is your primary measurable goal in the next 90 days, and what is the biggest obstacle?"},
+ {id:"budget",section:"Marketing & growth",title:"Monthly investment",question:"What monthly investment range are you comfortable with for marketing services and separate advertising spend?"},
+ {id:"decision",section:"Marketing & growth",title:"Decision makers & timing",question:"Who participates in selecting a marketing partner, and when would you ideally make a decision and start?"}
+] as const;
+export const meetingDiscoveryDataSchema=z.strictObject({
+ answers:z.array(z.strictObject({id:z.enum(meetingDiscoveryQuestions.map(q=>q.id)),answer:z.string().max(3000)})).max(15).refine(v=>new Set(v.map(x=>x.id)).size===v.length,"Duplicate question IDs"),
+ customQuestions:z.array(z.strictObject({question:z.string().trim().min(1).max(500),answer:z.string().max(3000)})).max(20),
+ notes:z.string().max(10000)
+});
+export type MeetingDiscoveryData=z.infer<typeof meetingDiscoveryDataSchema>;
+export const meetingDiscoveryQuerySchema=z.strictObject({scheduledAt:z.iso.datetime()});
+export const meetingDiscoverySaveSchema=meetingDiscoveryQuerySchema.extend({revision:z.uuid().nullable(),data:meetingDiscoveryDataSchema});
+export type MeetingDiscoverySave=z.infer<typeof meetingDiscoverySaveSchema>;
+
 export const meetingConflictQuerySchema=z.strictObject({id:z.uuid(),on:z.iso.date(),time:z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/),duration:z.coerce.number().int().min(15).max(480)});
 export type MeetingListQuery=z.infer<typeof meetingListQuerySchema>;
 export type MeetingConflictQuery=z.infer<typeof meetingConflictQuerySchema>;
