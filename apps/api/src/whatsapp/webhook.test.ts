@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { describe,expect,it } from "vitest";
-import { inboundSenders,validMetaSignature } from "./webhook";
+import { inboundSenders,inboundMetaSignals,validMetaSignature } from "./webhook";
 describe("authenticated WhatsApp lead capture",()=>{
  const body={object:"whatsapp_business_account",entry:[{changes:[{
   field:"messages",value:{metadata:{phone_number_id:"1234567890"},messages:[
@@ -40,4 +40,14 @@ describe("authenticated WhatsApp lead capture",()=>{
   expect(validMetaSignature(buffer,undefined,secret)).toBe(false);
   expect(validMetaSignature(buffer,"sha256=0",secret)).toBe(false);
  });
+});
+
+it("extracts verified paid referrals only from current direct messages",()=>{
+ const now=1800000000;
+ const m={from:"919876543210",id:"wamid.ad",timestamp:String(now),type:"text",text:{body:"More info"},referral:{source_type:"ad",source_id:"12345"}};
+ const wrap=(messages:unknown[])=>({object:"whatsapp_business_account",entry:[{changes:[{field:"messages",value:{metadata:{phone_number_id:"1234567890"},messages}}]}]});
+ expect(inboundMetaSignals(wrap([m]),"1234567890",now)[0]).toMatchObject({verifiedMeta:true,adId:"12345",text:"More info"});
+ expect(inboundMetaSignals(wrap([{...m,referral:{...m.referral,source_type:"post"}}]),"1234567890",now)[0].verifiedMeta).toBe(false);
+ expect(inboundMetaSignals(wrap([{...m,timestamp:String(now-7200)}]),"1234567890",now)).toEqual([]);
+ expect(inboundMetaSignals(wrap([{...m,text:{body:"AWMetaQATest0101"}}]),"1234567890",now)).toEqual([]);
 });

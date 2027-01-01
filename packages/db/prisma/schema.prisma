@@ -251,6 +251,8 @@ model Organization {
   costAllocations CostAllocation[]
   revenueRecognitions RevenueRecognition[]
   leads Lead[]
+  whatsAppIntakes WhatsAppIntake[]
+  whatsAppReceipts WhatsAppIntakeReceipt[]
   leadDuplicateCandidates LeadDuplicateCandidate[]
   clients Client[]
   reviewCards ReviewCard[]
@@ -1792,4 +1794,36 @@ model ClientWorkCycle {
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   client Client @relation(fields:[clientId],references:[id],onDelete:Restrict)
   @@unique([clientId,startOn])
+}
+
+// First inbound WhatsApp touch plus evidence; does not count as a CRM lead until accepted.
+model WhatsAppIntake {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  normalizedPhone String @db.VarChar(20)
+  source String @db.VarChar(30)
+  intent String @db.VarChar(16)
+  resolution String @default("PENDING") @db.VarChar(16)
+  method String @db.VarChar(8)
+  reason String @db.VarChar(240)
+  preview String @default("") @db.VarChar(400)
+  adId String? @db.VarChar(100)
+  campaignId String? @db.VarChar(100)
+  evidence String? @db.VarChar(160)
+  leadId String? @db.Uuid
+  firstSeenAt DateTime @db.Timestamptz(6)
+  lastSeenAt DateTime @db.Timestamptz(6)
+  version Int @default(1)
+  organization Organization @relation(fields:[organizationId],references:[id],onDelete:Restrict)
+  @@unique([organizationId,normalizedPhone])
+  @@index([organizationId,resolution,lastSeenAt])
+}
+
+model WhatsAppIntakeReceipt {
+  organizationId String @db.Uuid
+  eventHash String @db.VarChar(64)
+  receivedAt DateTime @default(now()) @db.Timestamptz(6)
+  organization Organization @relation(fields:[organizationId],references:[id],onDelete:Restrict)
+  @@id([organizationId,eventHash])
+  @@index([receivedAt])
 }

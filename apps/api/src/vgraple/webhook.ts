@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import express, { type Express } from "express";
 import type { AuthService } from "../auth/service";
 import { LeadsService } from "../leads/service";
+import { isTestMessage, type WhatsAppSignal } from "../whatsapp/classification";
 
 // VGraple signs the ORIGINAL JSON bytes. This route must run before express.json().
 export function validVGrapleSignature(
@@ -63,6 +64,29 @@ export function inboundVGraplePhone(event: unknown, nowSeconds = Math.floor(Date
   return digits.length >= 7 && digits.length <= 15 ? "+" + digits : null;
 }
 
+const safeId=(value:unknown)=>typeof value==="string"&&/^[a-zA-Z0-9_.:-]{1,100}$/.test(value)?value:undefined;
+export function inboundVGrapleSignal(event:unknown,nowSeconds=Math.floor(Date.now()/1000)):WhatsAppSignal|null{
+ const envelope=object(event),data=object(envelope?.data);
+ if(!envelope||!data||envelope._test===true||data._test===true||!Number.isSafeInteger(envelope.created)||Math.abs(nowSeconds-(envelope.created as number))>3600)return null;
+ const envelopeId=safeId(envelope.id);
+ if(!envelopeId)return null;
+ if(envelope.type==="lead.created"){
+  const lead=object(data.lead);
+  // The event itself is signed. Only CTWA-derived leads with an actual ad ID
+  // are proof of paid Meta attribution; manual, test, web and form sources aren't.
+  if(!lead||lead.source!=="ctwa_ad"||!safeId(lead.ad_id)||typeof lead.phone!=="string"||!/^\+?[0-9][0-9\s().-]{5,24}$/.test(lead.phone.trim()))return null;
+  const digits=lead.phone.replace(/\D/g,"");
+  if(digits.length<7||digits.length>15)return null;
+  return {phone:"+"+digits,eventId:"vgraple:"+envelopeId,occurredAt:new Date((envelope.created as number)*1000),verifiedMeta:true,adId:safeId(lead.ad_id),campaignId:safeId(lead.campaign_id),evidence:"Signed VGraple Click-to-Message lead"};
+ }
+ const phone=inboundVGraplePhone(event,nowSeconds),message=object(data.message);
+ if(!phone||!message||message.is_forwarded===true)return null;
+ const body=message.type==="text"&&typeof message.body==="string"?message.body.slice(0,3000):undefined;
+ if(body&&isTestMessage(body))return null;
+ const wamid=typeof message.wa_message_id==="string"&&message.wa_message_id.length<=512?message.wa_message_id:undefined;
+ return {phone,eventId:wamid?"wa:"+wamid:"vgraple:"+envelopeId,occurredAt:new Date((envelope.created as number)*1000),text:body};
+}
+
 function configured() {
   const secret = process.env.VGRAPLE_WEBHOOK_SECRET ?? "";
   const organizationId = process.env.VGRAPLE_ORGANIZATION_ID ?? process.env.WHATSAPP_ORGANIZATION_ID ?? "";
@@ -91,9 +115,9 @@ export function registerVGrapleWebhook(app: Express, auth: AuthService) {
     let event: unknown;
     try { event = JSON.parse(req.body.toString("utf8")); }
     catch { return res.status(400).json({ error: { code: "INVALID_PAYLOAD", message: "Invalid JSON" } }); }
-    const phone = inboundVGraplePhone(event);
-    if (phone) await leads.ingestWhatsApp(config.organizationId, config.createdById, phone);
+    const signal = inboundVGrapleSignal(event);
+    const result = signal?await leads.ingestClassifiedWhatsApp(config.organizationId,config.createdById,signal):null;
     // Also acknowledge valid test or irrelevant events without creating any leads.
-    return res.status(200).json({ data: { received: true, processed: phone ? 1 : 0 } });
+    return res.status(200).json({ data: { received: true, processed: result?.processed ? 1 : 0 } });
   });
 }

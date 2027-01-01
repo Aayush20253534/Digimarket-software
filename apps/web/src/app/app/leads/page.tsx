@@ -24,9 +24,9 @@ type Detail=Lead&{activities:Activity[];canEdit:boolean;canExpire?:boolean;linke
 type Page={items:Lead[];nextCursor:string|null;total:number};
 type Metrics={expired?:number;dormant?:number;callNotPicking:number;callBusy:number;total:number;pending:number;yetToCall:number;meetingProcess:number;decisionPending:number;agreementPending:number;followUp:number;approved:number;rejected:number;converted:number;conversionRatePercent:number};
 type LeadOverviewAnalytics={trends:{daily:{name:string;count:number}[]};sources:{name:string;total:number}[]};
-type LeadSource="COLD_CALL"|"META_LEADS"|"REFERRAL"|"GOOGLE_ADS";
-const leadSources:{value:LeadSource;label:string}[]=[{value:"COLD_CALL",label:"Cold Call"},{value:"META_LEADS",label:"Meta Leads"},{value:"REFERRAL",label:"Referral"},{value:"GOOGLE_ADS",label:"Google Ads"}];
-const sourceLabel=(value:string|null)=>value==="META_LEADS"||value==="WHATSAPP"?"Meta Leads":value==="COLD_CALL"||!value?"Cold Call":value==="REFERRAL"?"Referral":value==="GOOGLE_ADS"?"Google Ads":value;
+type LeadSource="COLD_CALL"|"META_LEADS"|"REFERRAL"|"GOOGLE_ADS"|"WHATSAPP_OTHER";
+const leadSources:{value:LeadSource;label:string}[]=[{value:"COLD_CALL",label:"Cold Call"},{value:"META_LEADS",label:"Meta Leads"},{value:"REFERRAL",label:"Referral"},{value:"GOOGLE_ADS",label:"Google Ads"},{value:"WHATSAPP_OTHER",label:"Other WhatsApp"}];
+const sourceLabel=(value:string|null)=>value==="META_LEADS"||value==="WHATSAPP"?"Meta Leads":value==="COLD_CALL"||!value?"Cold Call":value==="REFERRAL"?"Referral":value==="GOOGLE_ADS"?"Google Ads":value==="WHATSAPP_OTHER"?"Other WhatsApp":value;
 const draftKey=(id:string)=>"amplifyworld:lead-stage-note:"+id;
 const callHref=(value:string)=>"tel:"+(value.trim().startsWith("+")?"+":"")+value.replace(/\D/g,"");
 type NewLead={phone:string;source:LeadSource};
@@ -115,7 +115,7 @@ export default function LeadsPage(){
        if(value&&typeof value==="object"){
          const pref=value as Record<string,unknown>;
          if(pref.stage===""||stages.includes(pref.stage as Stage))setStage(pref.stage as string);
-         if(pref.sourceFilter===""||pref.sourceFilter==="COLD_CALL"||pref.sourceFilter==="META_LEADS"||pref.sourceFilter==="REFERRAL"||pref.sourceFilter==="GOOGLE_ADS")
+         if(pref.sourceFilter===""||pref.sourceFilter==="COLD_CALL"||pref.sourceFilter==="META_LEADS"||pref.sourceFilter==="REFERRAL"||pref.sourceFilter==="GOOGLE_ADS"||pref.sourceFilter==="WHATSAPP_OTHER")
            setSourceFilter(pref.sourceFilter as ""|LeadSource);
          setTemperatureFilter(temperatures.includes(pref.temperatureFilter as LeadTemperature)?pref.temperatureFilter as LeadTemperature:"");
          if(typeof pref.search==="string")setSearch(pref.search.slice(0,100));
@@ -173,7 +173,7 @@ export default function LeadsPage(){
      mobileScrollLeadId.current=scrollOnMobile?id:null;
      setSelected(detail);setEditTemperature(detail.temperature??"UNCLASSIFIED");setEditStage(detail.status);setFollowUpOn(detail.nextFollowUpAt?.slice(0,10)??"");
      const savedMeeting=detail.meetingAt?new Date(new Date(detail.meetingAt).getTime()+330*60_000).toISOString().slice(0,16):"";
-     setMeetingOn(savedMeeting.slice(0,10));setMeetingTime(savedMeeting.slice(11,16));setEditSource(detail.source==="META_LEADS"||detail.source==="WHATSAPP"?"META_LEADS":detail.source==="REFERRAL"?"REFERRAL":detail.source==="GOOGLE_ADS"?"GOOGLE_ADS":"COLD_CALL");
+     setMeetingOn(savedMeeting.slice(0,10));setMeetingTime(savedMeeting.slice(11,16));setEditSource(detail.source==="META_LEADS"||detail.source==="WHATSAPP"?"META_LEADS":detail.source==="REFERRAL"?"REFERRAL":detail.source==="GOOGLE_ADS"?"GOOGLE_ADS":detail.source==="WHATSAPP_OTHER"?"WHATSAPP_OTHER":"COLD_CALL");
      let draft:string|null=null;try{draft=window.localStorage.getItem(draftKey(id));}catch{ /* Browser storage may be unavailable. */ }
      latestStageNote.current=draft??detail.stageNote??"";
      setNote("");setStageNote(latestStageNote.current);setNoteSaveState(draft===null?"idle":"saving");

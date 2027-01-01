@@ -162,16 +162,16 @@ try{
  await assert.rejects(()=>crm.update(employee,first.id,{version:approved.version,status:"PENDING"}),fail(409));
  const elsewhere=await crm.create(foreign,{phone:input.phone});
  assert.notEqual(elsewhere.organizationId,first.organizationId);
- const incoming=await crm.ingestWhatsApp(org.id,owner.id,"919999887766");
+ const incoming=await crm.ingestWhatsApp(org.id,owner.id,"919999887766","META_LEADS");
  assert.equal(incoming.created,true);
  assert.equal((await db.lead.findUniqueOrThrow({where:{id:incoming.id}})).source,"META_LEADS");
- assert.equal((await crm.ingestWhatsApp(org.id,owner.id,"919999887766")).created,false);
- assert.equal((await crm.ingestWhatsApp(org.id,owner.id,"919876543210")).created,false);
+ assert.equal((await crm.ingestWhatsApp(org.id,owner.id,"919999887766","META_LEADS")).created,false);
+ assert.equal((await crm.ingestWhatsApp(org.id,owner.id,"919876543210","META_LEADS")).created,false);
  const attributed=await db.lead.findUniqueOrThrow({where:{id:first.id}});
- assert.equal(attributed.source,"META_LEADS");
+ assert.equal(attributed.source,"COLD_CALL");
  assert.equal(attributed.businessName,"Big Mo Cafe");
  assert.equal(attributed.stageNote,"Agreement signed, ready to onboard");
- assert.equal(attributed.version,approved.version+1);
+ assert.equal(attributed.version,approved.version);
  assert.equal((await db.lead.count({where:{organizationId:org.id,normalizedPhone:"919999887766"}})),1);
  const batch=randomUUID();
  assert.equal((await crm.import(founder,batch,[{phone:"919111111111"},{phone:"919222222222",source:"META_LEADS"}])).count,2);
@@ -183,9 +183,9 @@ try{
  assert.equal(pendingPage.items.length,3);
  assert.equal(pendingPage.total,3);
  assert.equal((await crm.list(founder,{stage:"APPROVED",limit:30})).items.length,1);
- assert.equal((await crm.list(founder,{source:"META_LEADS",limit:30})).items.length,3);
- assert.equal((await crm.list(founder,{source:"COLD_CALL",limit:30})).items.length,1);
- assert.equal((await db.lead.count({where:{organizationId:org.id,source:"META_LEADS"}})),3);
+ assert.equal((await crm.list(founder,{source:"META_LEADS",limit:30})).items.length,2);
+ assert.equal((await crm.list(founder,{source:"COLD_CALL",limit:30})).items.length,2);
+ assert.equal((await db.lead.count({where:{organizationId:org.id,source:"META_LEADS"}})),2);
  const pagination=await crm.list(founder,{limit:1});
  assert.equal(pagination.total,await db.lead.count({where:{organizationId:org.id,deletedAt:null}}));
  assert.ok(pagination.nextCursor);
@@ -229,12 +229,12 @@ try{
  assert.equal(afterDelete.rejected,0);
  assert.equal(afterDelete.total,beforeDelete.total-1);
  assert.equal(afterDelete.converted,1);
- // The deleted phone becomes reusable; subsequent WhatsApp attribution updates
+ // The deleted phone becomes reusable; subsequent WhatsApp contact preserves
  // the newly created lead rather than resurrecting the removed record.
  const again=await crm.create(founder,{phone:"919555001122",source:"COLD_CALL"});
  assert.notEqual(again.id,rejected.id);
- assert.equal((await crm.ingestWhatsApp(org.id,owner.id,"919555001122")).created,false);
- assert.equal((await db.lead.findUniqueOrThrow({where:{id:again.id}})).source,"META_LEADS");
+ assert.equal((await crm.ingestWhatsApp(org.id,owner.id,"919555001122","META_LEADS")).created,false);
+ assert.equal((await db.lead.findUniqueOrThrow({where:{id:again.id}})).source,"COLD_CALL");
  // A founder may remove an approved lead without deleting the client.
  const removedApproved=await crm.delete(founder,approved.id,attributed.version);
  assert.equal(removedApproved.deleted,true);
@@ -243,7 +243,7 @@ try{
  assert.equal(preservedClient.businessName,"Big Mo Cafe");
  assert.equal(await db.lead.count({where:{id:approved.id}}),0);
  assert.equal(await db.leadActivity.count({where:{leadId:approved.id}}),0);
- const knownClient=await crm.ingestWhatsApp(org.id,owner.id,"919876543210");
+ const knownClient=await crm.ingestWhatsApp(org.id,owner.id,"919876543210","META_LEADS");
  assert.equal(knownClient.created,false);
  assert.equal(knownClient.id,client.id);
  assert.equal(await db.lead.count({where:{id:approved.id}}),0);
@@ -337,7 +337,7 @@ try{
  const referral=await crm.create(founder,{phone:"919812340503",source:"REFERRAL"});
  assert.equal(referral.source,"REFERRAL");
  assert.equal((await crm.list(founder,{source:"REFERRAL",limit:30})).total,1);
- assert.equal((await crm.ingestWhatsApp(org.id,owner.id,"919812340503")).created,false);
+ assert.equal((await crm.ingestWhatsApp(org.id,owner.id,"919812340503","META_LEADS")).created,false);
  assert.equal((await crm.detail(founder,referral.id)).source,"REFERRAL");
  const editedReferral=await crm.update(founder,referral.id,{version:referral.version,source:"COLD_CALL"});
  assert.equal(editedReferral.source,"COLD_CALL");
@@ -349,7 +349,7 @@ try{
  const google=await crm.create(founder,{phone:"919812340504",source:"GOOGLE_ADS"});
  assert.equal(google.source,"GOOGLE_ADS");
  assert.equal((await crm.list(founder,{source:"GOOGLE_ADS",limit:30})).items[0]?.id,google.id);
- assert.equal((await crm.ingestWhatsApp(org.id,owner.id,"919812340504")).created,false);
+ assert.equal((await crm.ingestWhatsApp(org.id,owner.id,"919812340504","META_LEADS")).created,false);
  assert.equal((await crm.detail(founder,google.id)).source,"GOOGLE_ADS");
  const editedGoogle=await crm.update(founder,google.id,{version:google.version,source:"REFERRAL"});
  const restoredGoogle=await crm.update(founder,google.id,{version:editedGoogle.version,source:"GOOGLE_ADS"});

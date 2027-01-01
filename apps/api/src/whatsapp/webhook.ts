@@ -3,6 +3,7 @@ import type { Express } from "express";
 import express from "express";
 import type { AuthService } from "../auth/service";
 import { LeadsService } from "../leads/service";
+import { isTestMessage,type WhatsAppSignal } from "./classification";
 
 // Meta signs the exact raw bytes; do not verify a reserialized JSON object.
 export function validMetaSignature(raw:Buffer,header:string|undefined,secret:string):boolean{
@@ -49,6 +50,32 @@ export function inboundSenders(body:unknown,phoneNumberId:string):string[]{
  }
  return [...new Set(result)];
 }
+export function inboundMetaSignals(body:unknown,phoneNumberId:string,nowSeconds=Math.floor(Date.now()/1000)):WhatsAppSignal[]{
+ if(!body||typeof body!=="object"||Array.isArray(body))return [];
+ const document=body as Record<string,unknown>;
+ if(document.object!=="whatsapp_business_account"||!Array.isArray(document.entry))return [];
+ const signals:WhatsAppSignal[]=[];
+ for(const entry of document.entry.slice(0,50)){
+  if(!entry||typeof entry!=="object"||!Array.isArray(entry.changes))continue;
+  for(const change of entry.changes.slice(0,50)){
+   if(!change||typeof change!=="object"||change.field!=="messages")continue;
+   const value=change.value;
+   if(!value||typeof value!=="object"||value.metadata?.phone_number_id!==phoneNumberId||!Array.isArray(value.messages))continue;
+   for(const msg of value.messages.slice(0,100)){
+    if(!msg||typeof msg!=="object"||!isDirectMessage(value,msg)||typeof msg.from!=="string"||!/^\d{7,15}$/.test(msg.from)||typeof msg.id!=="string"||!msg.id||msg.id.length>512||!/^\d{9,12}$/.test(msg.timestamp??""))continue;
+    const ts=Number(msg.timestamp);if(Math.abs(nowSeconds-ts)>3600)continue;
+    if(msg.context?.forwarded||msg.context?.frequently_forwarded)continue;
+    const text=msg.type==="text"&&typeof msg.text?.body==="string"?msg.text.body.slice(0,3000):undefined;
+    if(text&&isTestMessage(text))continue;
+    const ref=msg.referral,adId=typeof ref?.source_id==="string"&&/^\d{1,40}$/.test(ref.source_id)?ref.source_id:undefined;
+    const verifiedMeta=ref?.source_type==="ad"&&!!adId;
+    signals.push({phone:"+"+msg.from,eventId:(verifiedMeta?"wa-referral:":"wa:")+msg.id,occurredAt:new Date(ts*1000),text,verifiedMeta,adId:verifiedMeta?adId:undefined,evidence:verifiedMeta?"Signed Meta ad referral":undefined});
+   }
+  }
+ }
+ return signals;
+}
+
 function configured(){
  const verify=process.env.WHATSAPP_VERIFY_TOKEN??"";
  const secret=process.env.WHATSAPP_APP_SECRET??"";
@@ -87,8 +114,9 @@ export function registerWhatsAppWebhook(app:Express,auth:AuthService){
   try{payload=JSON.parse(req.body.toString("utf8"));}
   catch{return res.status(400).json({error:{code:"INVALID_PAYLOAD",message:"Invalid JSON"}});
   }
-  const senders=inboundSenders(payload,config.phoneId);
-  for(const sender of senders)await leadService.ingestWhatsApp(config.organizationId,config.createdById,sender);
-  res.status(200).json({data:{received:true,processed:senders.length}});
+  const signals=inboundMetaSignals(payload,config.phoneId);
+  let processed=0;
+  for(const signal of signals){const result=await leadService.ingestClassifiedWhatsApp(config.organizationId,config.createdById,signal);if(result.processed)processed++;}
+  res.status(200).json({data:{received:true,processed}});
  });
 }

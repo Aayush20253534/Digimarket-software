@@ -88,6 +88,7 @@ const endpoints: Record<string, string[]> = {
   "leads": ["GET","POST"],
   "leads/bulk-delete": ["POST"],
   "leads/metrics": ["GET"],
+  "leads/whatsapp-intake": ["GET","POST"],
   "leads/follow-ups": ["GET"],
   "leads/follow-ups/today": ["GET"],
   "leads/meetings/today": ["GET"],

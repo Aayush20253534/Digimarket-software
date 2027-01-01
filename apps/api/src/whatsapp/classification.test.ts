@@ -1,0 +1,19 @@
+import {describe,expect,it,vi} from "vitest";
+import {classifySignal,classifyAmbiguous,canonicalPhone,phoneVariants,isTestMessage,redactMessage,signalKey,type WhatsAppSignal} from "./classification";
+const message=(text?:string,extra:Partial<WhatsAppSignal>={}):WhatsAppSignal=>({phone:"+919876543210",eventId:"wa:test",occurredAt:new Date("2027-01-01T10:00:00Z"),text,...extra});
+describe("WhatsApp lead intent and attribution",()=>{
+ it("uses actual signed ad evidence instead of the starter alone",()=>{
+  const generic=classifySignal(message("Hello! Can I get more info on this?"));expect(generic.source).toBe("OTHER_UNKNOWN");expect(generic.intent).toBe("REVIEW");
+  const ad=classifySignal(message("Hello! Can I get more info on this?",{verifiedMeta:true,adId:"1234"}));expect(ad.source).toBe("META_VERIFIED");expect(ad.intent).toBe("ENQUIRY");
+ });
+ it("classifies both exact Google variants as probable and not verified",()=>{
+  for(const body of ["Hi AmplifyWorld, I found you through Google and would like a Business Growth Review.","Hi, I found AmplifyWorld on Google. I'd like a Business Growth Review."]){const result=classifySignal(message(body));expect(result.source).toBe("GOOGLE_PROBABLE");expect(result.intent).toBe("ENQUIRY");}
+  expect(classifySignal(message("Can I book a consultation?")).source).toBe("OTHER_UNKNOWN");
+ });
+ it("marks the Meta starter probable only",()=>{expect(classifySignal(message("Hi, I saw AmplifyWorld on Facebook/Instagram. I'd like a growth review.")).source).toBe("META_PROBABLE");});
+ it("does not confuse ad source and intent",()=>{const result=classifySignal(message("Not interested, wrong number",{verifiedMeta:true,adId:"123"}));expect(result.source).toBe("META_VERIFIED");expect(result.intent).toBe("NON_LEAD");});
+ it("recognizes ordinary enquiries, job-seekers, and ambiguous greetings",()=>{expect(classifySignal(message("I need website development services for my company.")).intent).toBe("ENQUIRY");expect(classifySignal(message("Looking for a job vacancy")).intent).toBe("NON_LEAD");expect(classifySignal(message("Hello")).intent).toBe("REVIEW");expect(classifySignal(message()).intent).toBe("REVIEW");});
+ it("canonicalizes Indian numbers and recognizes test messages",()=>{expect(canonicalPhone("98765 43210")).toBe("919876543210");expect(phoneVariants("+919876543210")).toEqual(["919876543210","9876543210"]);expect(isTestMessage("AWMetaQATest0101")).toBe(true);expect(isTestMessage("/reset")).toBe(true);expect(isTestMessage("Hello")).toBe(false);expect(signalKey("a")).toHaveLength(64);});
+ it("redacts common identifiers before review or optional AI",()=>{const redacted=redactMessage("My email is test@example.com, number +91 98765 43210 and link https://example.com/test");expect(redacted).not.toContain("test@example.com");expect(redacted).not.toContain("98765");expect(redacted).not.toContain("https://");});
+ it("AI requires opt-in, never creates source attribution, and degrades safely",async()=>{const fetcher=vi.fn(async()=>new Response(JSON.stringify({choices:[{message:{content:"ENQUIRY"}}]})));const env={GROQ_API_KEY:"example",WHATSAPP_GROQ_CLASSIFICATION:"true"};expect((await classifyAmbiguous(message("We have a new venture launching soon"),{},fetcher)).intent).toBe("REVIEW");expect(fetcher).not.toHaveBeenCalled();const classified=await classifyAmbiguous(message("We have a new venture launching soon"),env,fetcher);expect(classified.source).toBe("OTHER_UNKNOWN");expect(classified.method).toBe("AI");expect(classified.intent).toBe("ENQUIRY");expect((await classifyAmbiguous(message("Contact foo@example.com urgently"),env,fetcher)).intent).toBe("REVIEW");expect(fetcher).toHaveBeenCalledTimes(1);expect((await classifyAmbiguous(message("We have a new venture launching soon"),env,vi.fn(async()=>new Response("limit",{status:429})))).intent).toBe("REVIEW");});
+});

@@ -36,7 +36,7 @@ const mutate = (name: string, description: string, properties: Record<string, Js
 export const CHATGPT_TOOLS: ToolDefinition[] = [
   read("get_crm_overview", "Live, tenant-scoped CRM totals. No advertising spend."),
   read("list_leads", "Paginate leads with optional stage and source. Phone is withheld unless explicitly authorized.",
-    { stage: field("string", "One of the CRM lead stages"), source: field("string", "COLD_CALL, META_LEADS, REFERRAL, GOOGLE_ADS"),
+    { stage: field("string", "One of the CRM lead stages"), source: field("string", "COLD_CALL, META_LEADS, REFERRAL, GOOGLE_ADS, WHATSAPP_OTHER"),
       q: field("string", "Business search"), cursor: uuid, limit,
       includePhone: field("boolean", "Return phone numbers only when contact scope permits") }),
   read("get_lead_details", "Safe lead fields, version, schedules and non-sensitive activity history",
@@ -56,7 +56,7 @@ export const CHATGPT_TOOLS: ToolDefinition[] = [
     { from: day, to: day }, ["from", "to"]),
   mutate("create_lead", "Create a lead using the established CRM service and duplicate rules",
     { phone: field("string", "Customer phone, required by CRM"),
-      source: field("string", "COLD_CALL, META_LEADS, REFERRAL, GOOGLE_ADS") }, ["phone"]),
+      source: field("string", "COLD_CALL, META_LEADS, REFERRAL, GOOGLE_ADS, WHATSAPP_OTHER") }, ["phone"]),
   mutate("update_lead", "Edit allowed contact or business fields with optimistic concurrency",
     { id: uuid, version, businessName: field("string", "Business name"),
       contactName: field("string", "Contact name"), businessType: field("string", "Business type"),

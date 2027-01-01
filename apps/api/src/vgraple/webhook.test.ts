@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { inboundVGraplePhone, validVGrapleSignature } from "./webhook";
+import { inboundVGraplePhone, inboundVGrapleSignal, validVGrapleSignature } from "./webhook";
 
 const nowSeconds = 1_800_000_000;
 const secret = "whsec_" + "s".repeat(40);
@@ -57,4 +57,21 @@ describe("VGraple signed inbound WhatsApp lead webhook", () => {
     expect(inboundVGraplePhone({ ...inbound, data: { ...inbound.data, message: {
       ...inbound.data.message, wa_timestamp: new Date((nowSeconds - 7_200) * 1000).toISOString() } } }, nowSeconds)).toBeNull();
   });
+});
+
+describe("VGraple classified intake signal",()=>{
+ it("extracts message text and stable provider event ID",()=>{
+ const event={...inbound,data:{...inbound.data,message:{...inbound.data.message,type:"text",wa_message_id:"wamid.abc",body:"Can I book a consultation?"}}};
+ expect(inboundVGrapleSignal(event,nowSeconds)).toMatchObject({phone:"+919876543210",eventId:"wa:wamid.abc",text:"Can I book a consultation?"});
+ expect(inboundVGrapleSignal({...event,data:{...event.data,message:{...event.data.message,body:"AWMetaQATest0101"}}},nowSeconds)).toBeNull();
+ expect(inboundVGrapleSignal({...event,data:{...event.data,message:{...event.data.message,is_forwarded:true}}},nowSeconds)).toBeNull();
+ });
+ it("accepts only documented signed CTWA lead evidence with ad ID",()=>{
+ const lead={id:"lead_1",phone:"+919876543210",source:"ctwa_ad",ad_id:"12345",campaign_id:"67890"};
+ const event={id:"evt_1",type:"lead.created",created:nowSeconds,data:{lead}};
+ expect(inboundVGrapleSignal(event,nowSeconds)).toMatchObject({verifiedMeta:true,adId:"12345",campaignId:"67890"});
+ expect(inboundVGrapleSignal({...event,data:{lead:{...lead,source:"manual"}}},nowSeconds)).toBeNull();
+ expect(inboundVGrapleSignal({...event,data:{lead:{...lead,ad_id:null}}},nowSeconds)).toBeNull();
+ expect(inboundVGrapleSignal({...event,_test:true},nowSeconds)).toBeNull();
+ });
 });

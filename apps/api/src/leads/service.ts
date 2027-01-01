@@ -4,6 +4,7 @@ import {leadCycleTimestampRange,agencyToday,meetingDiscoveryDataSchema} from "@d
 import type { LeadCreateInput, LeadUpdateInput, LeadListQuery, LeadBulkDeleteInput, FollowUpListQuery, LeadTemperature, MeetingListQuery, MeetingConflictQuery, MeetingDiscoverySave } from "@digimarket/contracts";
 import type { Principal } from "../auth/service";
 import { AuthError, forbidden, invalid } from "../auth/errors";
+import { canonicalPhone, phoneVariants, classifySignal, classifyAmbiguous, isTestMessage, signalKey, type WhatsAppSignal, type IntakeSource, type Classification } from "../whatsapp/classification";
 
 const deny=(actor:Principal,key:string)=>{if(!actor.permissions.has(key))throw forbidden();};
 const missing=()=>new AuthError(404,"NOT_FOUND","Lead not found");
@@ -155,8 +156,8 @@ export class LeadsService {
    if(existing)throw new AuthError(409,"LEAD_ALREADY_EXISTS","This phone number already belongs to a lead");
    return this.db.$transaction(tx=>this.addIn(tx,a,input));
  }
- // Run only for authenticated Meta webhooks. No message contents are stored.
- async ingestWhatsApp(organizationId:string,createdById:string,rawPhone:string){
+ // Legacy explicit-source import helper; webhook delivery now uses classified intake.
+ async ingestWhatsApp(organizationId:string,createdById:string,rawPhone:string,source:NonNullable<LeadCreateInput["source"]>){
    const normalized=phone(rawPhone);
    if(!normalized)throw invalid("WhatsApp sender phone is required");
    const user=await this.db.user.findFirst({where:{id:createdById,organizationId,status:"ACTIVE"},select:{id:true}});
@@ -167,19 +168,7 @@ export class LeadsService {
      // One sender can trigger concurrent Meta deliveries; serialize by tenant and phone.
      await tx.$queryRaw`SELECT 1 AS acquired FROM (SELECT pg_advisory_xact_lock(hashtextextended(${organizationId+":"+normalized},0))) AS lock_row`;
      const previous=await tx.lead.findFirst({where:{organizationId,normalizedPhone:normalized}});
-     if(previous){
-       // Preserve an existing lead and notes when its number later contacts us on WhatsApp.
-       // Preserve manually attributed referrals and Google Ads when the same contact messages us on WhatsApp.
-        if(!previous.deletedAt&&previous.source!=="META_LEADS"&&previous.source!=="REFERRAL"&&previous.source!=="GOOGLE_ADS"){
-         await tx.lead.update({where:{id:previous.id},data:{source:"META_LEADS",version:{increment:1}}});
-         await tx.leadActivity.create({data:{leadId:previous.id,actorId:createdById,
-           kind:"DETAILS_UPDATED",metadata:{source:"META_LEADS",reason:"whatsapp_inbound"}}});
-         await tx.auditLog.create({data:{organizationId,actorId:createdById,
-           action:"leads.whatsapp_source_attributed",entityType:"Lead",entityId:previous.id,
-           afterRedacted:{source:"META_LEADS"}}});
-       }
-       return {id:previous.id,created:false};
-     }
+     if(previous)return {id:previous.id,created:false};
      let client=await tx.client.findFirst({where:{organizationId,OR:[
        {phone:"+"+normalized},{phone:normalized},
      ]},select:{id:true}});
@@ -195,8 +184,94 @@ export class LeadsService {
        client=matches[0]??null;
      }
      if(client)return {id:client.id,created:false};
-     const lead=await this.addIn(tx,actor,{phone:"+"+normalized,source:"META_LEADS"});
+     const lead=await this.addIn(tx,actor,{phone:"+"+normalized,source});
      return {id:lead.id,created:true};
+   });
+ }
+
+ // Intake is deliberately independent of CRM lead counts. A signed provider
+ // event records evidence; only a reviewed or explicit high-confidence enquiry is promoted.
+ private async findKnownWhatsApp(tx:Tx,organizationId:string,normalized:string){
+   const variants=phoneVariants(normalized);
+   const existing=await tx.lead.findFirst({where:{organizationId,normalizedPhone:{in:variants}},select:{id:true}});
+   if(existing)return {leadId:existing.id,known:true};
+   const clients=await tx.$queryRaw<{id:string}[]>`
+       SELECT "id" FROM "Client" WHERE "organizationId"=${organizationId}::uuid
+         AND REGEXP_REPLACE(COALESCE("phone",''),'[^0-9]','','g') IN (${Prisma.join(variants)}) LIMIT 1`;
+   return {leadId:null,known:clients.length>0};
+ }
+ private async lockWhatsApp(tx:Tx,organizationId:string,normalized:string){
+   for(const variant of phoneVariants(normalized))await tx.$queryRaw`SELECT 1 AS acquired FROM (SELECT pg_advisory_xact_lock(hashtextextended(${organizationId+":"+variant},0))) AS lock_row`;
+ }
+ private intakeLeadSource(source:string):NonNullable<LeadCreateInput["source"]>{
+   return source==="META_VERIFIED"||source==="META_PROBABLE"?"META_LEADS":source==="GOOGLE_PROBABLE"?"GOOGLE_ADS":"WHATSAPP_OTHER";
+ }
+ private async acceptIntake(tx:Tx,actor:Principal,row:{id:string;normalizedPhone:string;source:string;adId:string|null;evidence:string|null},source?:NonNullable<LeadCreateInput["source"]>){
+   const known=await this.findKnownWhatsApp(tx,actor.organizationId,row.normalizedPhone);
+   if(known.known)return tx.whatsAppIntake.update({where:{id:row.id},data:{resolution:"EXISTING",leadId:known.leadId,version:{increment:1}}});
+   const lead=await this.addIn(tx,actor,{phone:"+"+row.normalizedPhone,source:source??this.intakeLeadSource(row.source)});
+   await tx.leadActivity.create({data:{leadId:lead.id,actorId:actor.userId,kind:"DETAILS_UPDATED",metadata:{whatsappIntakeId:row.id,sourceEvidence:row.source,providerAdId:row.adId,evidence:row.evidence}}});
+   return tx.whatsAppIntake.update({where:{id:row.id},data:{resolution:"ACCEPTED",leadId:lead.id,version:{increment:1}}});
+ }
+ async ingestClassifiedWhatsApp(organizationId:string,createdById:string,signal:WhatsAppSignal){
+   if(signal.text&&isTestMessage(signal.text))return {received:true,processed:false};
+   const normalized=canonicalPhone(signal.phone);
+   if(!/^\d{7,15}$/.test(normalized))return {received:true,processed:false};
+   const actorUser=await this.db.user.findFirst({where:{id:createdById,organizationId,status:"ACTIVE"},select:{id:true}});
+   if(!actorUser)throw new AuthError(503,"WHATSAPP_CONFIG_INVALID","WhatsApp integration actor is not configured");
+   const actor:Principal={userId:createdById,organizationId,sessionId:"whatsapp-intake",roles:["FOUNDER"],permissions:new Set(["leads.create"])};
+   const hash=signalKey(signal.eventId);
+   if(await this.db.whatsAppIntakeReceipt.findUnique({where:{organizationId_eventHash:{organizationId,eventHash:hash}}}))return {received:true,processed:false};
+   const initial=await classifyAmbiguous(signal);
+   return this.db.$transaction(async tx=>{
+     await this.lockWhatsApp(tx,organizationId,normalized);
+     const receipt=await tx.whatsAppIntakeReceipt.createMany({data:[{organizationId,eventHash:hash}],skipDuplicates:true});
+     if(!receipt.count)return {received:true,processed:false};
+     const known=await this.findKnownWhatsApp(tx,organizationId,normalized);
+     const previous=await tx.whatsAppIntake.findUnique({where:{organizationId_normalizedPhone:{organizationId,normalizedPhone:normalized}}});
+     if(previous&&previous.resolution!=="PENDING")return {received:true,processed:true};
+     let source:IntakeSource=previous?.source as IntakeSource??initial.source;
+     if(source==="OTHER_UNKNOWN"&&initial.source!=="OTHER_UNKNOWN")source=initial.source;
+     // Actual referral beats an inferred starter; it never alters an already accepted CRM record.
+     if(initial.source==="META_VERIFIED")source="META_VERIFIED";
+     const lastPreview=initial.preview||previous?.preview||"";
+     let classified:Classification=initial;
+     if(!signal.text&&previous?.preview){classified=classifySignal({...signal,text:previous.preview,verifiedMeta:source==="META_VERIFIED"});
+       if(classified.intent==="REVIEW"&&previous.intent!=="REVIEW")classified={...classified,intent:previous.intent as Classification["intent"],reason:previous.reason,method:previous.method as Classification["method"]};
+     }else if(source==="META_VERIFIED"&&signal.text&&initial.intent==="REVIEW")classified=classifySignal({...signal,verifiedMeta:true});
+     // A later "hello" or metadata-only ping must not erase known sales intent;
+     // an explicit opt-out can still supersede a pending enquiry.
+     if(previous&&classified.intent==="REVIEW"&&previous.intent!=="REVIEW")classified={...classified,intent:previous.intent as Classification["intent"],reason:previous.reason,method:previous.method as Classification["method"]};
+     const evidence=signal.verifiedMeta?signal.evidence??"Verified Meta referral":previous?.evidence??(source==="GOOGLE_PROBABLE"?"Exact Google Ads starter":source==="META_PROBABLE"?"Exact Meta Ads starter":null);
+     const data={source,intent:classified.intent,reason:classified.reason,method:classified.method,preview:lastPreview,
+       adId:signal.adId??previous?.adId??null,campaignId:signal.campaignId??previous?.campaignId??null,evidence,
+       resolution:known.known?"EXISTING":"PENDING",leadId:known.leadId,lastSeenAt:previous&&previous.lastSeenAt>signal.occurredAt?previous.lastSeenAt:signal.occurredAt};
+     const row=previous?await tx.whatsAppIntake.update({where:{id:previous.id},data:{...data,version:{increment:1}}}):await tx.whatsAppIntake.create({data:{organizationId,normalizedPhone:normalized,firstSeenAt:signal.occurredAt,...data}});
+     const automatic=process.env.WHATSAPP_INTAKE_AUTO_CREATE==="true"&&row.resolution==="PENDING"&&row.intent==="ENQUIRY"&&row.method==="RULE"&&["META_VERIFIED","GOOGLE_PROBABLE"].includes(row.source);
+     if(automatic)await this.acceptIntake(tx,actor,row);
+     return {received:true,processed:true};
+   });
+ }
+ async whatsappIntake(a:Principal,query:{source?:string;resolution?:string;intent?:string;limit:number;offset:number}){
+   deny(a,"leads.read");
+   const org={organizationId:a.organizationId};
+   const where={...org,...(query.source?{source:query.source}:{}),...(query.resolution?{resolution:query.resolution}:{}),...(query.intent?{intent:query.intent}:{})};
+   const [items,total,counts]=await Promise.all([this.db.whatsAppIntake.findMany({where,orderBy:[{lastSeenAt:"desc"},{id:"desc"}],skip:query.offset,take:query.limit}),this.db.whatsAppIntake.count({where}),this.db.whatsAppIntake.groupBy({by:["source","resolution","intent"],where:org,_count:{_all:true}})]);
+   return {items,total,counts,automatic:process.env.WHATSAPP_INTAKE_AUTO_CREATE==="true"};
+ }
+ async reviewWhatsAppIntake(a:Principal,input:{id:string;version:number;action:"accept"|"dismiss";source?:NonNullable<LeadCreateInput["source"]>}){
+   deny(a,"leads.create");
+   return this.db.$transaction(async tx=>{
+     const before=await tx.whatsAppIntake.findFirst({where:{id:input.id,organizationId:a.organizationId}});
+     if(!before)throw missing();
+     await this.lockWhatsApp(tx,a.organizationId,before.normalizedPhone);
+     const current=await tx.whatsAppIntake.findFirst({where:{id:input.id,organizationId:a.organizationId}});
+     if(!current||current.version!==input.version||current.resolution!=="PENDING")throw clash();
+     if(input.action==="dismiss"){
+       await tx.auditLog.create({data:{organizationId:a.organizationId,actorId:a.userId,action:"whatsapp.intake.dismissed",entityType:"WhatsAppIntake",entityId:current.id,afterRedacted:{intent:current.intent}}});
+       return tx.whatsAppIntake.update({where:{id:current.id},data:{resolution:"DISMISSED",version:{increment:1}}});
+     }
+     return this.acceptIntake(tx,a,current,input.source);
    });
  }
 

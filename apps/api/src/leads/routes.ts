@@ -64,6 +64,14 @@ export function registerLeadRoutes(app:Express,auth:AuthService){
    const input=parse(z.strictObject({date:z.iso.date()}),req.query);
    res.json({data:await svc.followUpsOn(actor(res),input.date)});
  });
+ app.get(root+"/whatsapp-intake",authenticated,async(req,res)=>{
+   const query=parse(z.strictObject({source:z.enum(["META_VERIFIED","META_PROBABLE","GOOGLE_PROBABLE","OTHER_UNKNOWN"]).optional(),resolution:z.enum(["PENDING","ACCEPTED","DISMISSED","EXISTING"]).optional(),intent:z.enum(["ENQUIRY","NON_LEAD","REVIEW"]).optional(),limit:z.coerce.number().int().min(1).max(100).default(30),offset:z.coerce.number().int().min(0).max(100000).default(0)}),req.query);
+   res.set("Cache-Control","no-store");res.json({data:await svc.whatsappIntake(actor(res),query)});
+ });
+ app.post(root+"/whatsapp-intake",authenticated,async(req,res)=>{
+   const body=parse(z.strictObject({id:z.uuid(),version:z.number().int().min(1),action:z.enum(["accept","dismiss"]),source:z.enum(["META_LEADS","GOOGLE_ADS","WHATSAPP_OTHER","REFERRAL","COLD_CALL"]).optional()}),req.body);
+   res.set("Cache-Control","no-store");res.json({data:await svc.reviewWhatsAppIntake(actor(res),body)});
+ });
  app.get(root+"/metrics",authenticated,async(req,res)=>{
    res.set("Cache-Control","no-store");
    res.json({data:await svc.metrics(actor(res),parse(leadCycleQuerySchema,req.query).cycle)});
