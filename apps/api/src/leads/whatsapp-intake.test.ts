@@ -12,10 +12,10 @@ function fixture(){
  const tx={
   $queryRaw:vi.fn().mockResolvedValue([]),
   user:{findFirst:vi.fn().mockResolvedValue({id:user})},
-  lead:{findFirst:vi.fn(async(args:unknown)=>{void args;return null as {id:string}|null;}),create:vi.fn(async({data}:{data:Record<string,unknown>})=>({...data,id:"lead-1",status:"PENDING"})),findMany:vi.fn().mockResolvedValue([])},
+  lead:{findFirst:vi.fn(async(args:unknown)=>{void args;return null as {id:string}|null;}),create:vi.fn(async({data}:{data:Record<string,unknown>})=>({...data,id:"lead-1",status:"PENDING"})),findMany:vi.fn().mockResolvedValue([]),updateMany:vi.fn().mockResolvedValue({count:1})},
   leadActivity:{create:vi.fn().mockResolvedValue({})},auditLog:{create:vi.fn().mockResolvedValue({})},leadDuplicateCandidate:{createMany:vi.fn()},
   whatsAppIntakeReceipt:{findUnique:vi.fn(async({where}:{where:{organizationId_eventHash:{eventHash:string}}})=>receipts.has(where.organizationId_eventHash.eventHash)?{}:null),createMany:vi.fn(async({data}:{data:{eventHash:string}[]})=>{if(receipts.has(data[0].eventHash))return {count:0};receipts.add(data[0].eventHash);return {count:1};})},
-  whatsAppIntake:{findUnique:vi.fn(async()=>row),findFirst:vi.fn(async()=>row),create:vi.fn(async({data}:{data:Record<string,unknown>})=>row={id:rowId,version:1,...data}),update:vi.fn(async({data}:{data:Record<string,unknown>})=>{const {version,...changes}=data;void version;row={...row,...changes,version:Number(row?.version??1)+1};return row;}),findMany:vi.fn().mockResolvedValue([]),count:vi.fn().mockResolvedValue(0),groupBy:vi.fn().mockResolvedValue([])}
+  whatsAppIntake:{findUnique:vi.fn(async()=>row),findFirst:vi.fn(async()=>row),create:vi.fn(async({data}:{data:Record<string,unknown>})=>row={id:rowId,version:1,triageState:"NONE",triageTurns:0,triageLanguage:"EN",triageTextHash:null,triageEventHash:null,triageHandledHash:null,...data}),update:vi.fn(async({data}:{data:Record<string,unknown>})=>{const {version,...changes}=data;void version;row={...row,...changes,version:Number(row?.version??1)+1};return row;}),findMany:vi.fn().mockResolvedValue([]),count:vi.fn().mockResolvedValue(0),groupBy:vi.fn().mockResolvedValue([])}
  };
  const db={...tx,$transaction:vi.fn(async(fn:(value:typeof tx)=>Promise<unknown>)=>fn(tx))} as unknown as PrismaClient;
  return {tx,service:new LeadsService(db),row:()=>row};
@@ -76,6 +76,27 @@ describe("Meta automatic intake and resolution hygiene",()=>{
  it("keeps inferred Google and ordinary business enquiries review-only",async()=>{
   const f=fixture();await f.service.ingestClassifiedWhatsApp(org,user,msg("1","Hi AmplifyWorld, I found you through Google and would like a Business Growth Review."));expect(f.row()).toMatchObject({source:"GOOGLE_PROBABLE",resolution:"PENDING"});expect(f.tx.lead.create).not.toHaveBeenCalled();
   const ordinary=fixture();await ordinary.service.ingestClassifiedWhatsApp(org,user,msg("x","I need website development services"));expect(ordinary.row()).toMatchObject({source:"OTHER_UNKNOWN",intent:"ENQUIRY",resolution:"PENDING"});expect(ordinary.tx.lead.create).not.toHaveBeenCalled();
+ });
+ it("qualifies unknown chats in bounded steps, asks source once, updates only its own new lead",async()=>{
+  vi.stubEnv("GROQ_API_KEY","fake-test-secret");vi.stubEnv("WHATSAPP_TRIAGE_ENABLED","true");const secret="s".repeat(40);vi.stubEnv("VGRAPLE_TRIAGE_SECRET",secret);
+  const f=fixture();const received=(id:string,body:string)=>msg(id,body,{occurredAt:new Date(),triageEligible:true});
+  await f.service.ingestClassifiedWhatsApp(org,user,received("a","Hey"));
+  expect(await f.service.triageFlowDecision(org,user,"+919876543210","Hey",secret)).toBe("ASK_INTENT_EN");
+  expect(await f.service.triageFlowDecision(org,user,"+919876543210","Hey",secret)).toBe("SILENT");
+  expect(f.row()).toMatchObject({resolution:"PENDING",triageState:"AWAIT_INTENT",triageTurns:1});
+  await f.service.ingestClassifiedWhatsApp(org,user,received("b","I need a website"));
+  expect(await f.service.triageFlowDecision(org,user,"+919876543210","I need a website",secret)).toBe("ASK_SOURCE_EN");
+  expect(f.row()).toMatchObject({resolution:"ACCEPTED",triageState:"AWAIT_SOURCE",leadId:"lead-1"});
+  await f.service.ingestClassifiedWhatsApp(org,user,received("c","Instagram ad"));
+  expect(await f.service.triageFlowDecision(org,user,"+919876543210","Instagram ad",secret)).toBe("SILENT");
+  expect(f.row()).toMatchObject({resolution:"ACCEPTED",triageState:"DONE",source:"META_PROBABLE",adId:null});
+  expect(f.tx.lead.create).toHaveBeenCalledTimes(1);expect(f.tx.lead.updateMany).toHaveBeenCalledWith(expect.objectContaining({where:expect.objectContaining({source:"WHATSAPP_OTHER"}),data:expect.objectContaining({source:"META_LEADS"})}));
+ });
+ it("quietly dismisses an explicit applicant before a flow can send anything",async()=>{
+  vi.stubEnv("GROQ_API_KEY","fake-test-secret");vi.stubEnv("WHATSAPP_TRIAGE_ENABLED","true");const secret="s".repeat(40);vi.stubEnv("VGRAPLE_TRIAGE_SECRET",secret);
+  const f=fixture();await f.service.ingestClassifiedWhatsApp(org,user,msg("a","Attached my CV",{occurredAt:new Date(),triageEligible:true}));
+  expect(f.row()).toMatchObject({resolution:"DISMISSED",intent:"NON_LEAD"});
+  expect(await f.service.triageFlowDecision(org,user,"+919876543210","Attached my CV",secret)).toBe("SILENT");expect(f.tx.lead.create).not.toHaveBeenCalled();
  });
  it("tenant-scopes review and rejects stale version or unauthorized operator",async()=>{const f=fixture();await f.service.ingestClassifiedWhatsApp(org,user,msg("1","Hello"));await expect(f.service.reviewWhatsAppIntake({...actor,permissions:new Set(["leads.read"])},{id:rowId,version:1,action:"accept"})).rejects.toMatchObject({status:403});await expect(f.service.reviewWhatsAppIntake(actor,{id:rowId,version:99,action:"accept"})).rejects.toMatchObject({status:409});expect(f.tx.whatsAppIntake.findFirst).toHaveBeenCalledWith({where:{id:rowId,organizationId:org}});});
 });

@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import express, { type Express } from "express";
 import type { AuthService } from "../auth/service";
 import { LeadsService } from "../leads/service";
+import {triageEnabled} from "../whatsapp/triage";
 import { isTestMessage, type WhatsAppSignal } from "../whatsapp/classification";
 
 // VGraple signs the ORIGINAL JSON bytes. This route must run before express.json().
@@ -81,10 +82,14 @@ export function inboundVGrapleSignal(event:unknown,nowSeconds=Math.floor(Date.no
  }
  const phone=inboundVGraplePhone(event,nowSeconds),message=object(data.message);
  if(!phone||!message||message.is_forwarded===true)return null;
- const body=message.type==="text"&&typeof message.body==="string"?message.body.slice(0,3000):undefined;
+ const media=object(message.media);
+ // Inspect only explicit textual document caption/filename, never fetch its file.
+ const caption=message.type==="document"&&typeof media?.caption==="string"?media.caption.slice(0,3000):undefined;
+ const filename=message.type==="document"&&typeof message.body==="string"&&/\b(?:cv|resume|curriculum[ _-]?vitae)\b[^\n]{0,100}\.(?:pdf|docx?)$/i.test(message.body.trim())?"Attached my CV":undefined;
+ const body=message.type==="text"&&typeof message.body==="string"?message.body.slice(0,3000):caption&&/^(?:cv|resume|curriculum vitae)$/i.test(caption.trim())?"Attached my CV":caption||filename;
  if(body&&isTestMessage(body))return null;
  const wamid=typeof message.wa_message_id==="string"&&message.wa_message_id.length<=512?message.wa_message_id:undefined;
- return {phone,eventId:wamid?"wa:"+wamid:"vgraple:"+envelopeId,occurredAt:new Date((envelope.created as number)*1000),text:body};
+ return {phone,eventId:wamid?"wa:"+wamid:"vgraple:"+envelopeId,occurredAt:new Date((envelope.created as number)*1000),text:body,triageEligible:message.type==="text"||!!caption||!!filename};
 }
 
 export function configuredVGraple() {
@@ -100,6 +105,20 @@ export function configuredVGraple() {
 export function registerVGrapleWebhook(app: Express, auth: AuthService) {
   const leads = new LeadsService(auth.database);
   const path = "/api/v1/integrations/vgraple/webhook";
+  app.post("/api/v1/integrations/vgraple/triage",express.json({limit:"16kb"}),async(req,res)=>{
+    res.set("Cache-Control","no-store");
+    const config=configuredVGraple(),secret=process.env.VGRAPLE_TRIAGE_SECRET??"";
+    const body=object(req.body);
+    const candidate=typeof body?.triage_secret==="string"?body.triage_secret:"";
+    if(!config||!triageEnabled()||Buffer.byteLength(candidate)!==Buffer.byteLength(secret)||!timingSafeEqual(Buffer.from(candidate),Buffer.from(secret)))return res.status(404).type("text/plain").send("SILENT");
+    const phone=typeof body?.triage_phone==="string"?body.triage_phone:"";
+    const message=typeof body?.__last_user_msg==="string"?body.__last_user_msg:"";
+    if(!/^\+?[0-9][0-9\s().-]{5,24}$/.test(phone)||!message.trim()||message.length>3000)return res.type("text/plain").send("SILENT");
+    // Provider flow can race the signed inbound webhook. Only act on matching
+    // recorded evidence, and wait briefly for the signed delivery if necessary.
+    const decision=await leads.triageFlowDecision(config.organizationId,config.createdById,phone,message,secret);
+    return res.type("text/plain").send(decision);
+  });
   app.post(path, express.raw({ type: "application/json", limit: "128kb" }), async (req, res) => {
     res.set("Cache-Control", "no-store");
     const config = configuredVGraple();

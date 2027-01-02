@@ -2,7 +2,7 @@ import {createHash} from "node:crypto";
 
 export type IntakeSource = "META_VERIFIED" | "META_PROBABLE" | "GOOGLE_PROBABLE" | "OTHER_UNKNOWN";
 export type IntakeIntent = "ENQUIRY" | "NON_LEAD" | "REVIEW";
-export type WhatsAppSignal = {phone:string; eventId:string; occurredAt:Date; text?:string; adId?:string; campaignId?:string; verifiedMeta?:boolean; evidence?:string};
+export type WhatsAppSignal = {phone:string; eventId:string; occurredAt:Date; text?:string; adId?:string; campaignId?:string; verifiedMeta?:boolean; evidence?:string; triageEligible?:boolean};
 export type Classification = {source:IntakeSource; intent:IntakeIntent; reason:string; method:"RULE"|"AI"; preview:string};
 const normalized=(s:string)=>s.normalize("NFKC").toLocaleLowerCase("en-US").replace(/[’‘]/g,"'").replace(/[^\p{L}\p{N}]+/gu," ").trim();
 const googleStarters=["Hi AmplifyWorld, I found you through Google and would like a Business Growth Review.","Hi, I found AmplifyWorld on Google. I'd like a Business Growth Review."].map(normalized);

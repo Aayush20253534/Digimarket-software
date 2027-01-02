@@ -6,6 +6,8 @@ import type { Principal } from "../auth/service";
 import { AuthError, forbidden, invalid } from "../auth/errors";
 import { canonicalPhone, phoneVariants, classifySignal, classifyAmbiguous, isTestMessage, signalKey, type WhatsAppSignal, type IntakeSource, type Classification } from "../whatsapp/classification";
 
+import {decideTriage,explicitIntent,nextQuestion,sourceEvidence,triageEnabled,triageTextHash,type Origin,type TriageReply} from "../whatsapp/triage";
+
 const deny=(actor:Principal,key:string)=>{if(!actor.permissions.has(key))throw forbidden();};
 const missing=()=>new AuthError(404,"NOT_FOUND","Lead not found");
 const clash=()=>new AuthError(409,"VERSION_CONFLICT","Lead changed; refresh before editing");
@@ -229,7 +231,9 @@ export class LeadsService {
    const actor:Principal={userId:createdById,organizationId,sessionId:"whatsapp-intake",roles:["FOUNDER"],permissions:new Set(["leads.create"])};
    const hash=signalKey(signal.eventId);
    if(await this.db.whatsAppIntakeReceipt.findUnique({where:{organizationId_eventHash:{organizationId,eventHash:hash}}}))return {received:true,processed:false};
-   const initial=await classifyAmbiguous(signal);
+   const initial=triageEnabled()?classifySignal(signal):await classifyAmbiguous(signal);
+   const track=triageEnabled()&&signal.triageEligible&&!!signal.text;
+   const tracking=track?{triageTextHash:triageTextHash(signal.text!,process.env.VGRAPLE_TRIAGE_SECRET!),triageEventHash:hash}:{};
    return this.db.$transaction(async tx=>{
      await this.lockWhatsApp(tx,organizationId,normalized);
      const receipt=await tx.whatsAppIntakeReceipt.createMany({data:[{organizationId,eventHash:hash}],skipDuplicates:true});
@@ -240,13 +244,24 @@ export class LeadsService {
      // Preserve the audit record without displaying or promoting it again.
      if(stored?.resolution==="DISMISSED"||stored?.resolution==="EXISTING")return {received:true,processed:true};
      if(stored?.resolution==="ACCEPTED"){
+       if(track&&stored.triageState==="AWAIT_SOURCE"&&signal.occurredAt>=stored.lastSeenAt&&!signal.verifiedMeta){
+         await tx.whatsAppIntake.update({where:{id:stored.id},data:{...tracking,preview:initial.preview,lastSeenAt:signal.occurredAt,version:{increment:1}}});
+       }
        // A later signed referral can strengthen attribution on an already
        // imported starter match; do not create another lead or change CRM fields.
-       if(stored.source==="META_PROBABLE"&&initial.source==="META_VERIFIED"&&signal.adId){
-         await tx.whatsAppIntake.update({where:{id:stored.id},data:{source:"META_VERIFIED",adId:signal.adId,campaignId:signal.campaignId??stored.campaignId,evidence:signal.evidence??"Verified Meta referral",lastSeenAt:stored.lastSeenAt>signal.occurredAt?stored.lastSeenAt:signal.occurredAt,version:{increment:1}}});
+       if((stored.source==="META_PROBABLE"||(stored.source==="OTHER_UNKNOWN"&&!!stored.triageHandledHash&&["AWAIT_SOURCE","DONE"].includes(stored.triageState)))&&initial.source==="META_VERIFIED"&&signal.adId){
+         const evidence=signal.evidence??"Verified Meta referral";
+         if(stored.source==="OTHER_UNKNOWN"&&stored.leadId){
+           const changed=await tx.lead.updateMany({where:{id:stored.leadId,organizationId,source:"WHATSAPP_OTHER",deletedAt:null},data:{source:"META_LEADS",version:{increment:1}}});
+           if(changed.count)await tx.leadActivity.create({data:{leadId:stored.leadId,actorId:createdById,kind:"DETAILS_UPDATED",metadata:{whatsappIntakeId:stored.id,sourceEvidence:"META_VERIFIED",providerAdId:signal.adId,evidence}}});
+         }
+         await tx.whatsAppIntake.update({where:{id:stored.id},data:{source:"META_VERIFIED",adId:signal.adId,campaignId:signal.campaignId??stored.campaignId,evidence,triageState:"DONE",lastSeenAt:stored.lastSeenAt>signal.occurredAt?stored.lastSeenAt:signal.occurredAt,version:{increment:1}}});
        }
        return {received:true,processed:true};
      }
+     // A delayed ordinary-message delivery must not replace newer text
+     // already bound to a triage fingerprint. Signed ad evidence can still win.
+     if(track&&stored&&signal.occurredAt<stored.lastSeenAt&&initial.source==="OTHER_UNKNOWN")return {received:true,processed:true};
      const previous=stored;
      let source:IntakeSource=previous?.source as IntakeSource??initial.source;
      if(source==="OTHER_UNKNOWN"&&initial.source!=="OTHER_UNKNOWN")source=initial.source;
@@ -264,11 +279,82 @@ export class LeadsService {
      const data={source,intent:classified.intent,reason:classified.reason,method:classified.method,preview:lastPreview,
        adId:signal.adId??previous?.adId??null,campaignId:signal.campaignId??previous?.campaignId??null,evidence,
        resolution:known.known?"EXISTING":"PENDING",leadId:known.leadId,lastSeenAt:previous&&previous.lastSeenAt>signal.occurredAt?previous.lastSeenAt:signal.occurredAt};
-     const row=stored?await tx.whatsAppIntake.update({where:{id:stored.id},data:{...data,version:{increment:1}}}):await tx.whatsAppIntake.create({data:{organizationId,normalizedPhone:normalized,firstSeenAt:signal.occurredAt,...data}});
+     const trackData=source==="OTHER_UNKNOWN"&&!known.known&&(!stored||signal.occurredAt>=stored.lastSeenAt)?tracking:{};
+     const row=stored?await tx.whatsAppIntake.update({where:{id:stored.id},data:{...data,...trackData,version:{increment:1}}}):await tx.whatsAppIntake.create({data:{organizationId,normalizedPhone:normalized,firstSeenAt:signal.occurredAt,...data,...trackData}});
      if(metaAutoEligible(row))await this.acceptIntake(tx,actor,row);
+     else if(track&&row.resolution==="PENDING"&&source==="OTHER_UNKNOWN"&&explicitIntent(signal.text!)==="NON_LEAD"){
+       await tx.whatsAppIntake.update({where:{id:row.id},data:{resolution:"DISMISSED",intent:"NON_LEAD",reason:"Clear non-lead detected from inbound message",method:"RULE",triageState:"DONE",version:{increment:1}}});
+       await tx.auditLog.create({data:{organizationId,actorId:createdById,action:"whatsapp.intake.auto_dismissed",entityType:"WhatsAppIntake",entityId:row.id,afterRedacted:{method:"RULE"}}});
+     }
      return {received:true,processed:true};
    });
  }
+ // Accept only a recent, already signed VGraple event for this contact and
+ // message. The flow callback is a decision interface, never a messaging API.
+ async triageFlowDecision(organizationId:string,createdById:string,phone:string,text:string,secret:string):Promise<TriageReply>{
+   const normalized=canonicalPhone(phone);
+   if(!/^\d{7,15}$/.test(normalized)||isTestMessage(text)||!triageEnabled())return "SILENT";
+   const fingerprint=triageTextHash(text,secret);
+   const where={organizationId_normalizedPhone:{organizationId,normalizedPhone:normalized}};
+   let row=await this.db.whatsAppIntake.findUnique({where});
+   for(let i=0;i<5&&(!row||row.triageTextHash!==fingerprint)&&(!row||row.resolution==="PENDING"||row.triageState==="AWAIT_SOURCE");i++){
+     await new Promise(resolve=>setTimeout(resolve,350));row=await this.db.whatsAppIntake.findUnique({where});
+   }
+   if(!row||row.triageTextHash!==fingerprint||!row.triageEventHash||row.triageEventHash===row.triageHandledHash||Math.abs(Date.now()-row.lastSeenAt.getTime())>5*60_000)return "SILENT";
+   const pending=row.resolution==="PENDING"&&row.source==="OTHER_UNKNOWN";
+   const awaitingSource=row.resolution==="ACCEPTED"&&row.triageState==="AWAIT_SOURCE"&&row.source==="OTHER_UNKNOWN"&&!!row.leadId;
+   if((!pending&&!awaitingSource)||["DONE","HANDOFF"].includes(row.triageState))return "SILENT";
+   if(pending&&(await this.findKnownWhatsApp(this.db,organizationId,normalized)).known)return "SILENT";
+   const user=await this.db.user.findFirst({where:{id:createdById,organizationId,status:"ACTIVE"},select:{id:true}});
+   if(!user)return "SILENT";
+   // Only the signed inbound preview is used for model inference. Hash matching
+   // binds the fresh flow callback to that inbound; no raw file/phone/history sent.
+   const decision=await decideTriage(row.preview,row.triageState,row.triageLanguage==="HI"?"HI":"EN");
+   const expected=row.triageEventHash;
+   const actor:Principal={userId:createdById,organizationId,sessionId:"whatsapp-ai-triage",roles:["FOUNDER"],permissions:new Set(["leads.create"])};
+   return this.db.$transaction<TriageReply>(async tx=>{
+     await this.lockWhatsApp(tx,organizationId,normalized);
+     const current=await tx.whatsAppIntake.findUnique({where});
+     if(!current||current.triageEventHash!==expected||current.triageHandledHash===expected||current.triageTextHash!==fingerprint||["DISMISSED","EXISTING"].includes(current.resolution))return "SILENT";
+     const mark={triageHandledHash:expected,triageLanguage:decision.language,version:{increment:1}};
+     const priorOrigin=(["META_AD","GOOGLE_AD","REFERRAL","WEBSITE","ORGANIC"] as const).find(o=>current.evidence===sourceEvidence(o));
+     const origin=decision.origin!=="UNKNOWN"?decision.origin:priorOrigin??"UNKNOWN";
+     const ev=sourceEvidence(origin);
+     const crmSource=(o:Origin):NonNullable<LeadCreateInput["source"]>=>o==="META_AD"?"META_LEADS":o==="GOOGLE_AD"?"GOOGLE_ADS":o==="REFERRAL"?"REFERRAL":"WHATSAPP_OTHER";
+     const intakeSource=(o:Origin):IntakeSource=>o==="META_AD"?"META_PROBABLE":o==="GOOGLE_AD"?"GOOGLE_PROBABLE":"OTHER_UNKNOWN";
+     if(awaitingSource){
+       if(current.resolution!=="ACCEPTED"||current.triageState!=="AWAIT_SOURCE"||current.source!=="OTHER_UNKNOWN"||!current.leadId)return "SILENT";
+       // Update attribution only on the bot-created 'Other WhatsApp' lead;
+       // never overwrite a source edited by a team member.
+       if(ev&&decision.intent!=="NON_LEAD"){
+         const changed=await tx.lead.updateMany({where:{id:current.leadId,organizationId,source:"WHATSAPP_OTHER",deletedAt:null},data:{source:crmSource(origin),version:{increment:1}}});
+         if(changed.count)await tx.leadActivity.create({data:{leadId:current.leadId,actorId:createdById,kind:"DETAILS_UPDATED",metadata:{whatsappIntakeId:current.id,sourceEvidence:ev}}});
+         await tx.whatsAppIntake.update({where:{id:current.id},data:{...mark,triageState:"DONE",source:intakeSource(origin),evidence:ev}});
+       }else await tx.whatsAppIntake.update({where:{id:current.id},data:{...mark,triageState:"DONE"}});
+       return "SILENT";
+     }
+     if(current.resolution!=="PENDING"||current.source!=="OTHER_UNKNOWN")return "SILENT";
+     const known=await this.findKnownWhatsApp(tx,organizationId,normalized);
+     if(known.known){
+       await tx.whatsAppIntake.update({where:{id:current.id},data:{...mark,resolution:"EXISTING",leadId:known.leadId,triageState:"DONE"}});return "SILENT";
+     }
+     if(decision.intent==="NON_LEAD"){
+       await tx.whatsAppIntake.update({where:{id:current.id},data:{...mark,resolution:"DISMISSED",intent:"NON_LEAD",method:decision.method,reason:"Clear non-lead identified by triage",triageState:"DONE"}});
+       await tx.auditLog.create({data:{organizationId,actorId:createdById,action:"whatsapp.intake.auto_dismissed",entityType:"WhatsAppIntake",entityId:current.id,afterRedacted:{method:decision.method}}});return "SILENT";
+     }
+     if(decision.intent==="ENQUIRY"){
+       // Save immediately; do not lose a genuine lead if the customer doesn't
+       // answer the optional acquisition-source question.
+       const prepared=await tx.whatsAppIntake.update({where:{id:current.id},data:{...mark,intent:"ENQUIRY",method:decision.method,reason:"Clear business enquiry identified by triage",source:intakeSource(origin),evidence:ev,triageState:ev||!decision.safeToAsk?"DONE":"AWAIT_SOURCE"}});
+       const accepted=await this.acceptIntake(tx,actor,prepared,crmSource(origin));
+       return accepted.resolution==="ACCEPTED"&&prepared.triageState==="AWAIT_SOURCE"?`ASK_SOURCE_${decision.language}`:"SILENT";
+     }
+     const reply=decision.safeToAsk?nextQuestion(current.triageTurns,decision.language):"HANDOFF";
+     await tx.whatsAppIntake.update({where:{id:current.id},data:{...mark,intent:"REVIEW",triageTurns:current.triageTurns+(reply==="HANDOFF"?0:1),triageState:reply==="HANDOFF"?"HANDOFF":current.triageTurns===0?"AWAIT_INTENT":"AWAIT_DETAIL",...(ev?{evidence:ev}:{}),reason:reply==="HANDOFF"?"Needs team review after clarification":"Awaiting reply to clarification"}});
+     return reply;
+   });
+ }
+
  // Reconcile already-received referrals and contacts added manually to CRM.
  // Re-check under the same phone lock and transaction as incoming events/review.
  async reconcileWhatsAppIntake(organizationId:string,createdById:string){
@@ -309,7 +395,9 @@ export class LeadsService {
    const visible:Prisma.WhatsAppIntakeWhereInput={...org,resolution:{in:["PENDING","ACCEPTED"]},id:{notIn:knownPending.map(r=>r.id)}};
    const where:Prisma.WhatsAppIntakeWhereInput={...visible,AND:[...(query.source?[{source:query.source}]:[]),...(query.resolution?[{resolution:query.resolution}]:[]),...(query.intent?[{intent:query.intent}]:[])]};
    const [items,total,counts]=await Promise.all([this.db.whatsAppIntake.findMany({where,orderBy:[{lastSeenAt:"desc"},{id:"desc"}],skip:query.offset,take:query.limit}),this.db.whatsAppIntake.count({where}),this.db.whatsAppIntake.groupBy({by:["source","resolution","intent"],where:visible,_count:{_all:true}})]);
-   return {items,total,counts,automatic:true};
+   return {items:items.map(row=>({
+     id:row.id,normalizedPhone:row.normalizedPhone,source:row.source,intent:row.intent,resolution:row.resolution,method:row.method,reason:row.reason,preview:row.preview,adId:row.adId,campaignId:row.campaignId,evidence:row.evidence,leadId:row.leadId,firstSeenAt:row.firstSeenAt,lastSeenAt:row.lastSeenAt,version:row.version,triageState:row.triageState,triageTurns:row.triageTurns
+   })),total,counts,automatic:true,aiTriage:triageEnabled()};
  }
  async reviewWhatsAppIntake(a:Principal,input:{id:string;version:number;action:"accept"|"dismiss";source?:NonNullable<LeadCreateInput["source"]>}){
    deny(a,"leads.create");
