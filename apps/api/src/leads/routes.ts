@@ -45,6 +45,10 @@ export function registerLeadRoutes(app:Express,auth:AuthService){
    res.set("Cache-Control","no-store");
    res.json({data:await svc.meetingHistory(actor(res),parse(meetingListQuerySchema,req.query))});
  });
+ app.get(root+"/meetings/completed",authenticated,async(req,res)=>{
+   res.set("Cache-Control","no-store");
+   res.json({data:await svc.meetingHistory(actor(res),parse(meetingListQuerySchema,req.query),true)});
+ });
  app.get(root+"/meetings/conflicts",authenticated,async(req,res)=>{
    res.set("Cache-Control","no-store");
    res.json({data:await svc.meetingConflicts(actor(res),parse(meetingConflictQuerySchema,req.query))});

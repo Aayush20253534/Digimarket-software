@@ -350,9 +350,11 @@ export class LeadsService {
  }
  // History is stored in the existing immutable activity trail, in the same
  // transaction as the versioned lead change. No invented historical outcomes.
- async meetingHistory(a:Principal,input:MeetingListQuery){
+ async meetingHistory(a:Principal,input:MeetingListQuery,completedOnly=false){
    deny(a,"leads.read");
    const where:Prisma.LeadActivityWhereInput={metadata:{path:["meetingEvent"],equals:"recorded"},
+     // Only explicit completed outcomes are evidence of a held meeting; no-shows, reschedules, and administrative stage changes remain in history.
+     ...(completedOnly?{OR:["DECISION_PENDING","AGREEMENT_PENDING","FOLLOW_UP","APPROVED","REJECTED","DORMANT"].map(outcome=>({metadata:{path:["meetingOutcome"],equals:outcome}}))}:{}),
      lead:{organizationId:a.organizationId,deletedAt:null,...(input.q?{OR:[{businessName:{contains:input.q,mode:"insensitive"}},{contactName:{contains:input.q,mode:"insensitive"}},{location:{contains:input.q,mode:"insensitive"}},{phone:{contains:input.q}}]}:{})},
      ...(input.from||input.to?{createdAt:{...(input.from?{gte:new Date(input.from+"T00:00:00+05:30")}:{}),...(input.to?{lt:new Date(new Date(input.to+"T00:00:00+05:30").getTime()+86400000)}:{})}}:{})};
    const [total,rows]=await Promise.all([this.db.leadActivity.count({where}),this.db.leadActivity.findMany({where,take:input.limit+1,

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import {usePathname} from "next/navigation";
-import {BriefcaseBusiness, CalendarClock, CalendarDays, Users, Video, Newspaper, MessageCircle, Hourglass} from "lucide-react";
+import {BriefcaseBusiness, CalendarClock, CalendarDays, Users, Video, Newspaper, MessageCircle, Hourglass, CalendarCheck} from "lucide-react";
 import {useAuth} from "@/components/auth-provider";
 
 /**
@@ -19,6 +19,7 @@ export function SalesWorkspaceNav(){
   {label:"WhatsApp intake",href:"/app/leads/whatsapp",icon:MessageCircle,allowed:grants.has("leads.read")},
   {label:"Follow-ups",href:"/app/follow-ups",icon:CalendarClock,allowed:grants.has("leads.read")},
   {label:"Meetings",href:"/app/meetings",icon:CalendarDays,allowed:grants.has("leads.read")},
+  {label:"Completed Meetings",href:"/app/completed-meetings",icon:CalendarCheck,allowed:grants.has("leads.read")},
   {label:"Decision Pending",href:"/app/decision-pending",icon:Hourglass,allowed:grants.has("leads.read")},
   {label:"Clients",href:"/app/clients",icon:Users,allowed:grants.has("clients.read")},
   {label:"Video readiness",href:"/app/clients/video-readiness",icon:Video,allowed:grants.has("clients.read")},

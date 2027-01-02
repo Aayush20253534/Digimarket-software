@@ -2,7 +2,7 @@ import "dotenv/config";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createDatabaseClient } from "@digimarket/db";
-import { leadCreateSchema, leadUpdateSchema } from "@digimarket/contracts";
+import { agencyToday, leadCreateSchema, leadUpdateSchema } from "@digimarket/contracts";
 import type { Principal } from "../auth/service";
 import { LeadsService } from "./service";
 
@@ -332,6 +332,18 @@ try{
  assert.equal((await crm.meetingHistory(foreign,{limit:20})).total,0);
  assert.equal(removedMeeting.meetingAt,null);
  assert.equal((await crm.scheduledMeetings(founder,{limit:20})).total,1);
+ // Completed register excludes both no-shows and reschedules, but preserves the
+ // original historical discovery form and uses recorded-at IST cycle boundaries.
+ const rescheduledMeeting=await crm.update(founder,afternoon.id,{version:afternoon.version,status:"MEETING_PROCESS",meetingOutcome:"RESCHEDULED",meetingOn:"2026-10-28",meetingTime:"11:30"});
+ await crm.update(founder,afternoon.id,{version:rescheduledMeeting.version,status:"FOLLOW_UP",meetingOutcome:"NO_SHOW",followUpOn:"2026-10-29"});
+ assert.equal((await crm.meetingHistory(founder,{limit:20,q:"Morning"},true)).total,1);
+ assert.equal((await crm.meetingHistory(founder,{limit:20,q:"Afternoon"},true)).total,0);
+ assert.equal((await crm.meetingHistory(founder,{limit:20,q:"Afternoon"})).total,2);
+ assert.equal((await crm.meetingHistory(foreign,{limit:20},true)).total,0);
+ const recordedDay=agencyToday(history.items[0]!.createdAt);
+ assert.equal((await crm.meetingHistory(founder,{limit:20,q:"Morning",from:recordedDay,to:recordedDay},true)).total,1);
+ assert.equal((await crm.meetingHistory(founder,{limit:20,q:"Morning",from:"2000-01-01",to:"2000-01-01"},true)).total,0);
+
 
  // Referral is an acquisition source. WhatsApp must not overwrite it.
  const referral=await crm.create(founder,{phone:"919812340503",source:"REFERRAL"});

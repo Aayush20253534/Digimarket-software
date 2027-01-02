@@ -7,8 +7,8 @@ import {AWNotice} from "@/components/aw-ui";
 import {DirectoryModal} from "@/components/directory-modal";
 
 type RecordData={revision:string|null;updatedAt:string|null;data:MeetingDiscoveryData;canEdit:boolean};
-type Props={leadId:string;scheduledAt:string;businessName:string;onClose:()=>void;onSaved:()=>void};
-export function MeetingDiscovery({leadId,scheduledAt,businessName,onClose,onSaved}:Props){
+type Props={leadId:string;scheduledAt:string;businessName:string;onClose:()=>void;onSaved:()=>void;readOnly?:boolean};
+export function MeetingDiscovery({leadId,scheduledAt,businessName,onClose,onSaved,readOnly=false}:Props){
  const {request}=useAuth();
  const [record,setRecord]=useState<RecordData|null>(null),[draft,setDraft]=useState<MeetingDiscoveryData>({answers:[],customQuestions:[],notes:""});
  const [error,setError]=useState(""),[saving,setSaving]=useState(false),[loading,setLoading]=useState(true),[success,setSuccess]=useState("");
@@ -23,7 +23,7 @@ export function MeetingDiscovery({leadId,scheduledAt,businessName,onClose,onSave
    };
    void fetchData();return()=>{cancelled=true;};
  },[request,leadId,scheduledAt]);
- const editable=!!record?.canEdit&&!saving;
+ const editable=!readOnly&&!!record?.canEdit&&!saving;
  const dirty=!!record&&JSON.stringify(record.data)!==JSON.stringify(draft);
  const answered=draft.answers.filter(x=>x.answer.trim()).length;
  const sections=Array.from(new Set(meetingDiscoveryQuestions.map(q=>q.section)));
@@ -54,7 +54,7 @@ export function MeetingDiscovery({leadId,scheduledAt,businessName,onClose,onSave
    }catch(e){setError(e instanceof Error?e.message:"Unable to save discovery record.");}
    finally{setSaving(false);}
  }
- return <DirectoryModal title="Discovery questions" description={businessName+" · "+new Date(scheduledAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata",dateStyle:"medium",timeStyle:"short"})+" IST"} onClose={close} panelClassName="aw-discovery-modal aw-discovery-workspace" headerLeading={<span className="aw-discovery-heading-icon" aria-hidden="true"><ClipboardList size={27}/></span>} headerAccessory={<span className="aw-discovery-duration"><Clock3 size={17} aria-hidden="true"/>38-minute playbook</span>} footer={<footer className="aw-discovery-footer"><span role="status">{dirty?<><Info size={17} aria-hidden="true"/>Unsaved changes</>:record?.updatedAt?<><CheckCircle2 size={17} aria-hidden="true"/>Saved {new Date(record.updatedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})}</>:<><Info size={17} aria-hidden="true"/>No saved discovery yet</>}</span><div><button type="button" className="btn-secondary" disabled={saving} onClick={close}>Close</button>{record?.canEdit&&<button type="button" className="btn-primary" disabled={!editable||!dirty} onClick={()=>void save()}><Save size={17} aria-hidden="true"/>{saving?"Saving…":"Save discovery"}</button>}</div></footer>}>
+ return <DirectoryModal title="Discovery questions" description={businessName+" · "+new Date(scheduledAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata",dateStyle:"medium",timeStyle:"short"})+" IST"} onClose={close} panelClassName="aw-discovery-modal aw-discovery-workspace" headerLeading={<span className="aw-discovery-heading-icon" aria-hidden="true"><ClipboardList size={27}/></span>} headerAccessory={<span className="aw-discovery-duration"><Clock3 size={17} aria-hidden="true"/>38-minute playbook</span>} footer={<footer className="aw-discovery-footer"><span role="status">{dirty?<><Info size={17} aria-hidden="true"/>Unsaved changes</>:record?.updatedAt?<><CheckCircle2 size={17} aria-hidden="true"/>Saved {new Date(record.updatedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})}</>:<><Info size={17} aria-hidden="true"/>No saved discovery yet</>}</span><div><button type="button" className="btn-secondary" disabled={saving} onClick={close}>Close</button>{!readOnly&&record?.canEdit&&<button type="button" className="btn-primary" disabled={!editable||!dirty} onClick={()=>void save()}><Save size={17} aria-hidden="true"/>{saving?"Saving…":"Save discovery"}</button>}</div></footer>}>
  <section className="aw-discovery-layout">
    <aside className="aw-discovery-sidebar">
      <div className="aw-discovery-progress">
@@ -68,7 +68,7 @@ export function MeetingDiscovery({leadId,scheduledAt,businessName,onClose,onSave
     <div className="aw-discovery-active-title"><span className="aw-discovery-heading-icon" aria-hidden="true"><ActiveIcon size={25}/></span><div><h3>{activeCategory.name}</h3><p>{activeCategory.description}</p></div></div>
     {loading&&<p role="status">Loading saved discovery record…</p>}
     {error&&<AWNotice tone="error">{error}</AWNotice>}{success&&<AWNotice tone="success">{success}</AWNotice>}
-    {record&&!record.canEdit&&<AWNotice tone="info">Read-only discovery record for this meeting.</AWNotice>}
+    {record&&(readOnly||!record.canEdit)&&<AWNotice tone="info">Read-only discovery record for this meeting.</AWNotice>}
     {active<4&&<div className="aw-discovery-questions">{meetingDiscoveryQuestions.map((q,i)=>q.section===activeCategory.name?<div className="aw-discovery-item" key={q.id}><span className="aw-discovery-number" aria-hidden="true">{String(i+1).padStart(2,"0")}</span><label><strong>{q.title}</strong><span className="aw-discovery-item-hint">{q.question}</span><textarea className="field" rows={1} maxLength={3000} readOnly={!editable} value={draft.answers.find(a=>a.id===q.id)?.answer??""} aria-label={q.title+": "+q.question} placeholder="Capture their answer…" onChange={e=>{const answer=e.target.value;setDraft(v=>({...v,answers:[...v.answers.filter(a=>a.id!==q.id),{id:q.id,answer}]}));setSuccess("");}}/></label></div>:null)}</div>}
     {active===4&&<div className="aw-discovery-custom">
       {draft.customQuestions.map((q,i)=><div key={i} className="aw-discovery-custom-item"><label>Question {i+1}<input aria-label={"Question "+(i+1)} className="field" maxLength={500} readOnly={!editable} value={q.question} onChange={e=>{const question=e.target.value;setDraft(v=>({...v,customQuestions:v.customQuestions.map((a,n)=>n===i?{...a,question}:a)}));setSuccess("");}}/></label><label>Answer<textarea aria-label={"Answer "+(i+1)} className="field" rows={2} maxLength={3000} readOnly={!editable} value={q.answer} onChange={e=>{const answer=e.target.value;setDraft(v=>({...v,customQuestions:v.customQuestions.map((a,n)=>n===i?{...a,answer}:a)}));setSuccess("");}}/></label>{editable&&<button type="button" className="btn-secondary" onClick={()=>{setDraft(v=>({...v,customQuestions:v.customQuestions.filter((_,n)=>n!==i)}));setSuccess("");}}><Trash2 size={15}/>Remove question</button>}</div>)}
