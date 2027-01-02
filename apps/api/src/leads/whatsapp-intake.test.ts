@@ -20,17 +20,38 @@ function fixture(){
  const db={...tx,$transaction:vi.fn(async(fn:(value:typeof tx)=>Promise<unknown>)=>fn(tx))} as unknown as PrismaClient;
  return {tx,service:new LeadsService(db),row:()=>row};
 }
-beforeEach(()=>{vi.stubEnv("WHATSAPP_INTAKE_AUTO_CREATE","false");vi.stubEnv("WHATSAPP_GROQ_CLASSIFICATION","false");});
+beforeEach(()=>{vi.stubEnv("WHATSAPP_GROQ_CLASSIFICATION","false");});
 afterEach(()=>vi.unstubAllEnvs());
-describe("review-first WhatsApp lead intake",()=>{
- it("receives ordinary messages without inflating CRM lead counts, upgrades with signed referral",async()=>{
-  const f=fixture();await f.service.ingestClassifiedWhatsApp(org,user,msg("1","Hello! Can I get more info on this?"));expect(f.row()).toMatchObject({source:"OTHER_UNKNOWN",intent:"REVIEW",resolution:"PENDING"});expect(f.tx.lead.create).not.toHaveBeenCalled();
-  await f.service.ingestClassifiedWhatsApp(org,user,msg("2",undefined,{verifiedMeta:true,adId:"123",campaignId:"456"}));expect(f.row()).toMatchObject({source:"META_VERIFIED",intent:"ENQUIRY",resolution:"PENDING",adId:"123"});expect(f.tx.lead.create).not.toHaveBeenCalled();
-  const version=Number(f.row()?.version);await f.service.reviewWhatsAppIntake(actor,{id:rowId,version,action:"accept"});expect(f.row()).toMatchObject({resolution:"ACCEPTED",leadId:"lead-1"});expect(f.tx.lead.create).toHaveBeenCalledTimes(1);expect(f.tx.lead.create.mock.calls[0][0].data.source).toBe("META_LEADS");
-  await f.service.ingestClassifiedWhatsApp(org,user,msg("2",undefined,{verifiedMeta:true,adId:"123"}));expect(f.tx.lead.create).toHaveBeenCalledTimes(1);
+describe("verified Meta automatic intake",()=>{
+ it("receives ordinary messages without inflating CRM counts, auto-adds signed referrals once",async()=>{
+  const f=fixture();await f.service.ingestClassifiedWhatsApp(org,user,msg("1","Hello!"));expect(f.row()).toMatchObject({source:"OTHER_UNKNOWN",intent:"REVIEW",resolution:"PENDING"});expect(f.tx.lead.create).not.toHaveBeenCalled();
+  await f.service.ingestClassifiedWhatsApp(org,user,msg("2",undefined,{verifiedMeta:true,adId:"123",campaignId:"456"}));expect(f.row()).toMatchObject({source:"META_VERIFIED",resolution:"ACCEPTED",adId:"123",leadId:"lead-1"});expect(f.tx.lead.create).toHaveBeenCalledTimes(1);expect(f.tx.lead.create.mock.calls[0][0].data.source).toBe("META_LEADS");
+  await f.service.ingestClassifiedWhatsApp(org,user,msg("2",undefined,{verifiedMeta:true,adId:"123"}));await f.service.ingestClassifiedWhatsApp(org,user,msg("3","Please share rates"));expect(f.tx.lead.create).toHaveBeenCalledTimes(1);
  });
- it("does not overwrite or duplicate existing leads, including local-format phone",async()=>{const f=fixture();f.tx.lead.findFirst.mockResolvedValueOnce({id:"existing-lead"});await f.service.ingestClassifiedWhatsApp(org,user,msg("1","Hi"));expect(f.row()).toMatchObject({resolution:"EXISTING",leadId:"existing-lead"});expect(f.tx.lead.findFirst.mock.calls[0][0]).toMatchObject({where:{organizationId:org,normalizedPhone:{in:["919876543210","9876543210"]}}});expect(f.tx.lead.create).not.toHaveBeenCalled();});
+ it("backfills a pending verified referral and excludes a manually added CRM contact",async()=>{
+  const f=fixture();await f.service.ingestClassifiedWhatsApp(org,user,msg("1","Hi"));
+  Object.assign(f.row()!,{source:"META_VERIFIED",adId:"123",evidence:"Signed VGraple Click-to-Message lead"});
+  f.tx.whatsAppIntake.findMany.mockResolvedValueOnce([{id:rowId,normalizedPhone:"919876543210"}]);
+  await f.service.reconcileWhatsAppIntake(org,user);expect(f.row()).toMatchObject({resolution:"ACCEPTED"});expect(f.tx.lead.create).toHaveBeenCalledTimes(1);
+  const g=fixture();await g.service.ingestClassifiedWhatsApp(org,user,msg("1","Hi"));
+  g.tx.whatsAppIntake.findMany.mockResolvedValueOnce([{id:rowId,normalizedPhone:"919876543210"}]);g.tx.lead.findFirst.mockResolvedValueOnce({id:"existing"});
+  await g.service.reconcileWhatsAppIntake(org,user);expect(g.row()).toMatchObject({resolution:"EXISTING",leadId:"existing"});expect(g.tx.lead.create).not.toHaveBeenCalled();
+ });
+ it("reopens dismissed chats on new enquiry or new conversation, clears stale ad evidence",async()=>{
+  const f=fixture();await f.service.ingestClassifiedWhatsApp(org,user,msg("1","Hi"));
+  await f.service.reviewWhatsAppIntake(actor,{id:rowId,version:Number(f.row()?.version),action:"dismiss"});
+  await f.service.ingestClassifiedWhatsApp(org,user,msg("2","Hello",{occurredAt:new Date("2027-01-02T11:00:00Z")}));expect(f.row()).toMatchObject({resolution:"PENDING",source:"OTHER_UNKNOWN",adId:null});
+  expect(f.tx.lead.create).not.toHaveBeenCalled();
+ });
+ it("never auto-adds a signed referral with an explicit opt-out or missing ad ID",async()=>{
+  const f=fixture();await f.service.ingestClassifiedWhatsApp(org,user,msg("1","not interested",{verifiedMeta:true,adId:"123"}));expect(f.row()).toMatchObject({intent:"NON_LEAD",resolution:"PENDING"});expect(f.tx.lead.create).not.toHaveBeenCalled();
+  const g=fixture();await g.service.ingestClassifiedWhatsApp(org,user,msg("1","Hi",{verifiedMeta:true}));expect(g.row()).toMatchObject({resolution:"PENDING"});expect(g.tx.lead.create).not.toHaveBeenCalled();
+ });
+ it("does not overwrite or duplicate existing leads, including local-format phone",async()=>{const f=fixture();f.tx.lead.findFirst.mockResolvedValueOnce({id:"existing-lead"});await f.service.ingestClassifiedWhatsApp(org,user,msg("1","Hi",{verifiedMeta:true,adId:"123"}));expect(f.row()).toMatchObject({resolution:"EXISTING",leadId:"existing-lead"});expect(f.tx.lead.findFirst.mock.calls[0][0]).toMatchObject({where:{organizationId:org,normalizedPhone:{in:["919876543210","9876543210"]}}});expect(f.tx.lead.create).not.toHaveBeenCalled();});
  it("never creates leads for test messages and permits normal nonlead dismissal",async()=>{const f=fixture();await f.service.ingestClassifiedWhatsApp(org,user,msg("1","AWMetaQATest0101"));expect(f.row()).toBeNull();await f.service.ingestClassifiedWhatsApp(org,user,msg("2","Looking for a job vacancy"));expect(f.row()).toMatchObject({intent:"NON_LEAD",resolution:"PENDING"});await f.service.reviewWhatsAppIntake(actor,{id:rowId,version:Number(f.row()?.version),action:"dismiss"});expect(f.row()).toMatchObject({resolution:"DISMISSED"});expect(f.tx.lead.create).not.toHaveBeenCalled();});
- it("uses automatic promotion only for deterministic known ad enquiries if enabled",async()=>{vi.stubEnv("WHATSAPP_INTAKE_AUTO_CREATE","true");const f=fixture();await f.service.ingestClassifiedWhatsApp(org,user,msg("1","Hi AmplifyWorld, I found you through Google and would like a Business Growth Review."));expect(f.row()).toMatchObject({source:"GOOGLE_PROBABLE",resolution:"ACCEPTED"});expect(f.tx.lead.create.mock.calls[0][0].data.source).toBe("GOOGLE_ADS");const ordinary=fixture();await ordinary.service.ingestClassifiedWhatsApp(org,user,msg("x","I need website development services"));expect(ordinary.row()).toMatchObject({source:"OTHER_UNKNOWN",intent:"ENQUIRY",resolution:"PENDING"});expect(ordinary.tx.lead.create).not.toHaveBeenCalled();});
+ it("keeps inferred Google and ordinary business enquiries review-only",async()=>{
+  const f=fixture();await f.service.ingestClassifiedWhatsApp(org,user,msg("1","Hi AmplifyWorld, I found you through Google and would like a Business Growth Review."));expect(f.row()).toMatchObject({source:"GOOGLE_PROBABLE",resolution:"PENDING"});expect(f.tx.lead.create).not.toHaveBeenCalled();
+  const ordinary=fixture();await ordinary.service.ingestClassifiedWhatsApp(org,user,msg("x","I need website development services"));expect(ordinary.row()).toMatchObject({source:"OTHER_UNKNOWN",intent:"ENQUIRY",resolution:"PENDING"});expect(ordinary.tx.lead.create).not.toHaveBeenCalled();
+ });
  it("tenant-scopes review and rejects stale version or unauthorized operator",async()=>{const f=fixture();await f.service.ingestClassifiedWhatsApp(org,user,msg("1","Hello"));await expect(f.service.reviewWhatsAppIntake({...actor,permissions:new Set(["leads.read"])},{id:rowId,version:1,action:"accept"})).rejects.toMatchObject({status:403});await expect(f.service.reviewWhatsAppIntake(actor,{id:rowId,version:99,action:"accept"})).rejects.toMatchObject({status:409});expect(f.tx.whatsAppIntake.findFirst).toHaveBeenCalledWith({where:{id:rowId,organizationId:org}});});
 });

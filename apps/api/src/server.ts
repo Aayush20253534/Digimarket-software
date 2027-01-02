@@ -8,6 +8,8 @@ import { loadAuthConfig } from "./auth/crypto";
 import { validateProductionApiConfig } from "./runtime/production";
 import { bootstrapIfConfigured } from "./auth/bootstrap";
 import { describeStartupError } from "./runtime/startup-error";
+import { configuredVGraple } from "./vgraple/webhook";
+import { LeadsService } from "./leads/service";
 
 validateProductionApiConfig(process.env);
 if(process.env.NODE_ENV==="production"&&!process.env.DATABASE_URL)
@@ -67,11 +69,24 @@ async function startServer() {
   };
   const recurrenceTimer=TASKS_ENABLED&&database?setInterval(()=>{void scan();},60_000):null;
   if(TASKS_ENABLED&&database)void scan();
+  const waConfig=configuredVGraple();
+  const waLeads=database&&waConfig?new LeadsService(database):null;
+  let waScanning=false;
+  const reconcileWA=async()=>{
+    if(!waLeads||!waConfig||waScanning)return;
+    waScanning=true;
+    try{await waLeads.reconcileWhatsAppIntake(waConfig.organizationId,waConfig.createdById);}
+    catch(e){console.error("WhatsApp intake reconciliation failed:",e instanceof Error?e.name:"UNKNOWN");}
+    finally{waScanning=false;}
+  };
+  const waTimer=waLeads?setInterval(()=>{void reconcileWA();},60_000):null;
+  if(waLeads)void reconcileWA();
   let closing = false;
   function shutdown(signal: string) {
     if (closing) return;
     closing = true;
     if(recurrenceTimer)clearInterval(recurrenceTimer);
+    if(waTimer)clearInterval(waTimer);
     console.info(`Received ${signal}; closing HTTP server`);
     server.close(async (error) => {
       if (database) await database.$disconnect();

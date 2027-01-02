@@ -37,6 +37,11 @@ const keyFor=(batch:string,i:number)=>{
   return [h.slice(0,8),h.slice(8,12),"4"+h.slice(13,16),"8"+h.slice(17,20),h.slice(20,32)].join("-");
 };
 type Tx=Prisma.TransactionClient;
+// A signed ad referral is sufficient provenance for a new unqualified CRM lead.
+// Explicit non-leads (e.g. an opt-out) are still reviewed instead.
+const verifiedAutoEligible=(row:{source:string;adId:string|null;intent:string;resolution:string})=>
+ row.resolution==="PENDING"&&row.source==="META_VERIFIED"&&!!row.adId&&row.intent!=="NON_LEAD";
+const newConversationGap=24*60*60*1000;
 
 export class LeadsService {
  constructor(private readonly db:PrismaClient){}
@@ -54,8 +59,8 @@ export class LeadsService {
    const normalizedPhone=phone(input.phone);
    // Both manual and webhook paths use the same transaction lock to prevent
    // duplicate leads when two messages or form submissions arrive concurrently.
-   await tx.$queryRaw`SELECT 1 AS acquired FROM (SELECT pg_advisory_xact_lock(hashtextextended(${a.organizationId+":"+normalizedPhone},0))) AS lock_row`;
-   if(await tx.lead.findFirst({where:{organizationId:a.organizationId,normalizedPhone}}))
+   if(normalizedPhone)await this.lockWhatsApp(tx,a.organizationId,normalizedPhone);
+   if(await tx.lead.findFirst({where:{organizationId:a.organizationId,normalizedPhone:normalizedPhone?{in:phoneVariants(normalizedPhone)}:null}}))
      throw new AuthError(409,"LEAD_ALREADY_EXISTS","This phone number already belongs to a lead");
    const r=await tx.lead.create({data:{
      organizationId:a.organizationId,businessName:"Lead "+normalizedPhone,
@@ -122,7 +127,7 @@ export class LeadsService {
      if(existing.length!==ids.length)throw missing();
      // Consistent lock ordering prevents two bulk requests deadlocking. Match
      // manual creation and ingestion's tenant+phone locks before locking rows.
-     const phones=[...new Set(existing.flatMap(row=>row.normalizedPhone?[row.normalizedPhone]:[]))].sort();
+     const phones=[...new Set(existing.flatMap(row=>row.normalizedPhone?phoneVariants(row.normalizedPhone):[]))].sort();
      for(const phone of phones)await tx.$queryRaw`SELECT 1 AS acquired FROM (SELECT pg_advisory_xact_lock(hashtextextended(${a.organizationId+":"+phone},0))) AS lock_row`;
      const rows=await tx.$queryRaw<{id:string;version:number}[]>`
        SELECT "id","version" FROM "Lead"
@@ -166,8 +171,8 @@ export class LeadsService {
      roles:["FOUNDER"],permissions:new Set(["leads.create"])};
    return this.db.$transaction(async tx=>{
      // One sender can trigger concurrent Meta deliveries; serialize by tenant and phone.
-     await tx.$queryRaw`SELECT 1 AS acquired FROM (SELECT pg_advisory_xact_lock(hashtextextended(${organizationId+":"+normalized},0))) AS lock_row`;
-     const previous=await tx.lead.findFirst({where:{organizationId,normalizedPhone:normalized}});
+     await this.lockWhatsApp(tx,organizationId,normalized);
+     const previous=await tx.lead.findFirst({where:{organizationId,normalizedPhone:{in:phoneVariants(normalized)}}});
      if(previous)return {id:previous.id,created:false};
      let client=await tx.client.findFirst({where:{organizationId,OR:[
        {phone:"+"+normalized},{phone:normalized},
@@ -197,7 +202,8 @@ export class LeadsService {
    if(existing)return {leadId:existing.id,known:true};
    const clients=await tx.$queryRaw<{id:string}[]>`
        SELECT "id" FROM "Client" WHERE "organizationId"=${organizationId}::uuid
-         AND REGEXP_REPLACE(COALESCE("phone",''),'[^0-9]','','g') IN (${Prisma.join(variants)}) LIMIT 1`;
+         AND (REGEXP_REPLACE(COALESCE("phone",''),'[^0-9]','','g') IN (${Prisma.join(variants)})
+         OR EXISTS (SELECT 1 FROM "ClientContact" cc WHERE cc."clientId"="Client"."id" AND REGEXP_REPLACE(COALESCE(cc."phone",''),'[^0-9]','','g') IN (${Prisma.join(variants)}))) LIMIT 1`;
    return {leadId:null,known:clients.length>0};
  }
  private async lockWhatsApp(tx:Tx,organizationId:string,normalized:string){
@@ -228,8 +234,20 @@ export class LeadsService {
      const receipt=await tx.whatsAppIntakeReceipt.createMany({data:[{organizationId,eventHash:hash}],skipDuplicates:true});
      if(!receipt.count)return {received:true,processed:false};
      const known=await this.findKnownWhatsApp(tx,organizationId,normalized);
-     const previous=await tx.whatsAppIntake.findUnique({where:{organizationId_normalizedPhone:{organizationId,normalizedPhone:normalized}}});
-     if(previous&&previous.resolution!=="PENDING")return {received:true,processed:true};
+     const stored=await tx.whatsAppIntake.findUnique({where:{organizationId_normalizedPhone:{organizationId,normalizedPhone:normalized}}});
+     // Accepted/existing CRM contacts never become new leads on another message.
+     // A dismissed conversation may reopen on a genuinely new conversation or
+     // fresh business enquiry, without inheriting attribution from the old chat.
+     if(stored&&["ACCEPTED","EXISTING"].includes(stored.resolution))return {received:true,processed:true};
+     const reopening=stored?.resolution==="DISMISSED"&&(
+       signal.occurredAt.getTime()>stored.lastSeenAt.getTime()&&(
+       signal.occurredAt.getTime()-stored.lastSeenAt.getTime()>=newConversationGap||
+       initial.source==="META_VERIFIED"||initial.intent==="ENQUIRY"));
+     if(stored?.resolution==="DISMISSED"&&!reopening&&!known.known){
+       if(signal.occurredAt>stored.lastSeenAt)await tx.whatsAppIntake.update({where:{id:stored.id},data:{lastSeenAt:signal.occurredAt,version:{increment:1}}});
+       return {received:true,processed:true};
+     }
+     const previous=reopening?null:stored;
      let source:IntakeSource=previous?.source as IntakeSource??initial.source;
      if(source==="OTHER_UNKNOWN"&&initial.source!=="OTHER_UNKNOWN")source=initial.source;
      // Actual referral beats an inferred starter; it never alters an already accepted CRM record.
@@ -246,18 +264,39 @@ export class LeadsService {
      const data={source,intent:classified.intent,reason:classified.reason,method:classified.method,preview:lastPreview,
        adId:signal.adId??previous?.adId??null,campaignId:signal.campaignId??previous?.campaignId??null,evidence,
        resolution:known.known?"EXISTING":"PENDING",leadId:known.leadId,lastSeenAt:previous&&previous.lastSeenAt>signal.occurredAt?previous.lastSeenAt:signal.occurredAt};
-     const row=previous?await tx.whatsAppIntake.update({where:{id:previous.id},data:{...data,version:{increment:1}}}):await tx.whatsAppIntake.create({data:{organizationId,normalizedPhone:normalized,firstSeenAt:signal.occurredAt,...data}});
-     const automatic=process.env.WHATSAPP_INTAKE_AUTO_CREATE==="true"&&row.resolution==="PENDING"&&row.intent==="ENQUIRY"&&row.method==="RULE"&&["META_VERIFIED","GOOGLE_PROBABLE"].includes(row.source);
-     if(automatic)await this.acceptIntake(tx,actor,row);
+     const row=stored?await tx.whatsAppIntake.update({where:{id:stored.id},data:{...data,...(reopening?{firstSeenAt:signal.occurredAt}:{}),version:{increment:1}}}):await tx.whatsAppIntake.create({data:{organizationId,normalizedPhone:normalized,firstSeenAt:signal.occurredAt,...data}});
+     if(verifiedAutoEligible(row))await this.acceptIntake(tx,actor,row);
      return {received:true,processed:true};
    });
+ }
+ // Reconcile already-received referrals and contacts added manually to CRM.
+ // Re-check under the same phone lock and transaction as incoming events/review.
+ async reconcileWhatsAppIntake(organizationId:string,createdById:string){
+   const user=await this.db.user.findFirst({where:{id:createdById,organizationId,status:"ACTIVE"},select:{id:true}});
+   if(!user)return;
+   const actor:Principal={userId:createdById,organizationId,sessionId:"whatsapp-reconcile",roles:["FOUNDER"],permissions:new Set(["leads.create"])};
+   let cursor:string|undefined;
+   do{
+     const rows=await this.db.whatsAppIntake.findMany({where:{organizationId,resolution:"PENDING"},orderBy:{id:"asc"},take:100,...(cursor?{cursor:{id:cursor},skip:1}:{}),select:{id:true,normalizedPhone:true}});
+     for(const candidate of rows){
+       await this.db.$transaction(async tx=>{
+         await this.lockWhatsApp(tx,organizationId,candidate.normalizedPhone);
+         const row=await tx.whatsAppIntake.findFirst({where:{id:candidate.id,organizationId,resolution:"PENDING"}});
+         if(!row)return;
+         const known=await this.findKnownWhatsApp(tx,organizationId,row.normalizedPhone);
+         if(known.known)await tx.whatsAppIntake.update({where:{id:row.id},data:{resolution:"EXISTING",leadId:known.leadId,version:{increment:1}}});
+         else if(verifiedAutoEligible(row))await this.acceptIntake(tx,actor,row);
+       });
+     }
+     cursor=rows.length===100?rows[rows.length-1].id:undefined;
+   }while(cursor);
  }
  async whatsappIntake(a:Principal,query:{source?:string;resolution?:string;intent?:string;limit:number;offset:number}){
    deny(a,"leads.read");
    const org={organizationId:a.organizationId};
-   const where={...org,...(query.source?{source:query.source}:{}),...(query.resolution?{resolution:query.resolution}:{}),...(query.intent?{intent:query.intent}:{})};
-   const [items,total,counts]=await Promise.all([this.db.whatsAppIntake.findMany({where,orderBy:[{lastSeenAt:"desc"},{id:"desc"}],skip:query.offset,take:query.limit}),this.db.whatsAppIntake.count({where}),this.db.whatsAppIntake.groupBy({by:["source","resolution","intent"],where:org,_count:{_all:true}})]);
-   return {items,total,counts,automatic:process.env.WHATSAPP_INTAKE_AUTO_CREATE==="true"};
+   const where={...org,...(query.source?{source:query.source}:{}),resolution:query.resolution??{not:"EXISTING"},...(query.intent?{intent:query.intent}:{})};
+   const [items,total,counts]=await Promise.all([this.db.whatsAppIntake.findMany({where,orderBy:[{lastSeenAt:"desc"},{id:"desc"}],skip:query.offset,take:query.limit}),this.db.whatsAppIntake.count({where}),this.db.whatsAppIntake.groupBy({by:["source","resolution","intent"],where:{...org,resolution:{not:"EXISTING"}},_count:{_all:true}})]);
+   return {items,total,counts,automatic:true};
  }
  async reviewWhatsAppIntake(a:Principal,input:{id:string;version:number;action:"accept"|"dismiss";source?:NonNullable<LeadCreateInput["source"]>}){
    deny(a,"leads.create");

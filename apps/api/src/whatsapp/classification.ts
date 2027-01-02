@@ -37,7 +37,7 @@ export function classifySignal(signal:WhatsAppSignal):Classification{
  if(googleStarters.includes(n)||metaStarters.includes(n))return result("ENQUIRY","Matches configured ad starter; enquiries are not yet qualified");
  if(/\b(business growth review|free consultation|book (?:a )?consultation|can i book (?:a )?call|marketing services|digital marketing|lead generation|social media management|website development|google ads|meta ads|seo services|business growth|marketing agency|advertising services|package for my business)\b/.test(n)&&/\b(need|want|looking|quote|quotation|cost|pricing|price|help|interested|book|review|consultation|require|service|services|chahiye|karwana|karna|kaise)\b/.test(n))return result("ENQUIRY","Explicit request about agency services");
  // A generic ad greeting is not evidence of source unless the provider also supplies referral attribution.
- if(signal.verifiedMeta&&/\b(can i get more info|more information|interested|know more)\b/.test(n))return result("ENQUIRY","Ad-attributed request for information");
+ if(signal.verifiedMeta&&/\b(can i get more info|more information|interested|know more|rate|rates|tariff|price|pricing|quotation|quote)\b/.test(n))return result("ENQUIRY","Ad-attributed request for information");
  return result("REVIEW","Insufficient evidence of sales intent");
 }
 // Optional, conservative AI assistance for uncertain messages. Never use an AI

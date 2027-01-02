@@ -87,7 +87,7 @@ export function inboundVGrapleSignal(event:unknown,nowSeconds=Math.floor(Date.no
  return {phone,eventId:wamid?"wa:"+wamid:"vgraple:"+envelopeId,occurredAt:new Date((envelope.created as number)*1000),text:body};
 }
 
-function configured() {
+export function configuredVGraple() {
   const secret = process.env.VGRAPLE_WEBHOOK_SECRET ?? "";
   const organizationId = process.env.VGRAPLE_ORGANIZATION_ID ?? process.env.WHATSAPP_ORGANIZATION_ID ?? "";
   const createdById = process.env.VGRAPLE_CREATED_BY_USER_ID ?? process.env.WHATSAPP_CREATED_BY_USER_ID ?? "";
@@ -102,7 +102,7 @@ export function registerVGrapleWebhook(app: Express, auth: AuthService) {
   const path = "/api/v1/integrations/vgraple/webhook";
   app.post(path, express.raw({ type: "application/json", limit: "128kb" }), async (req, res) => {
     res.set("Cache-Control", "no-store");
-    const config = configured();
+    const config = configuredVGraple();
     if (!config) return res.status(503).json({
       error: { code: "VGRAPLE_UNCONFIGURED", message: "VGraple webhook is not configured" },
     });
