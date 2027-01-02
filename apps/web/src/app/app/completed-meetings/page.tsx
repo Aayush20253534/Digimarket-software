@@ -9,7 +9,7 @@ import {AWNotice} from "@/components/aw-ui";
 import {SalesWorkspaceNav} from "@/components/sales-workspace-nav";
 import {MeetingDiscovery} from "@/components/meeting-discovery";
 
-type EventRow={id:string;leadId:string;createdAt:string;note:string|null;metadata:{scheduledAt:string;meetingOutcome:string;meetingType?:string};lead:{businessName:string;contactName:string|null;status:string}};
+type EventRow={id:string;leadId:string;createdAt:string;note:string|null;metadata:{scheduledAt:string;meetingOutcome:string;meetingType?:string;toStatus?:string};lead:{businessName:string;contactName:string|null;status:string}};
 type Result={items:EventRow[];total:number;nextCursor:string|null};
 const labels:Record<string,string>={DECISION_PENDING:"Decision pending",AGREEMENT_PENDING:"Agreement pending",FOLLOW_UP:"Further follow-up",APPROVED:"Approved",REJECTED:"Rejected",DORMANT:"Dormant Leads"};
 const formatDate=(iso:string)=>new Date(iso).toLocaleString("en-IN",{timeZone:"Asia/Kolkata",dateStyle:"medium",timeStyle:"short"});
@@ -56,13 +56,13 @@ export default function CompletedMeetingsPage(){
        <label className="aw-followup-search"><Search size={17}/><input aria-label="Search completed meetings" placeholder="Search business, contact or phone" value={query} maxLength={100} onChange={e=>setQuery(e.target.value)}/></label>
        <button type="button" className="btn-secondary" onClick={()=>{setQuery("");setSearch("");setCursor(null);setPrevious([]);}}>Clear search</button>
      </div>
-     <p className="aw-followup-hint">Cycle is based on the date the meeting outcome was recorded. Reschedules, no-shows and unconfirmed stage changes stay in Meeting history.</p>
+     <p className="aw-followup-hint">Cycle is based on the date the meeting outcome was recorded. Includes earlier CRM transitions to post-meeting decision stages. Reschedules and no-shows stay in Meeting history.</p>
    </div>
    {error&&<AWNotice tone="error">{error}</AWNotice>}
    <section className="aw-meetings-register" aria-label="Completed meetings register">
      <div className="aw-followup-register-head"><strong>{selectedCycle?cycleLabel(selectedCycle.key):"All-time completed meetings"}</strong><span>{loading?"Loading…":result?result.total+" completed meetings":"Unavailable"}</span></div>
      <div className="aw-meetings-scroll"><table className="aw-meetings-table" aria-label="Completed meetings" aria-busy={loading}><thead><tr>{["Business / contact","Scheduled date & time","Outcome","Meeting notes","Recorded","Saved form"].map(label=><th scope="col" key={label}>{label}</th>)}</tr></thead><tbody>
-     {!loading&&result?.items.map(row=><tr key={row.id}><td><Link className="aw-meetings-business aw-meeting-business" href={"/app/leads?focus="+encodeURIComponent(row.leadId)}>{row.lead.businessName}</Link><small className="aw-meeting-type">{row.lead.contactName||"Contact not recorded"}</small></td><td>{formatDate(row.metadata.scheduledAt)}</td><td>{labels[row.metadata.meetingOutcome]??row.metadata.meetingOutcome}</td><td className="aw-followup-note">{row.note||"—"}</td><td>{formatDate(row.createdAt)}</td><td><button type="button" className="btn-secondary aw-discovery-launch" aria-label={"View saved form for "+row.lead.businessName} onClick={()=>setDiscovery(row)}><ClipboardList size={16}/>View form</button></td></tr>)}
+     {!loading&&result?.items.map(row=><tr key={row.id}><td><Link className="aw-meetings-business aw-meeting-business" href={"/app/leads?focus="+encodeURIComponent(row.leadId)}>{row.lead.businessName}</Link><small className="aw-meeting-type">{row.lead.contactName||"Contact not recorded"}</small></td><td>{formatDate(row.metadata.scheduledAt)}</td><td>{row.metadata.meetingOutcome==="STAGE_CHANGED"?<>{labels[row.metadata.toStatus??""]??row.metadata.toStatus}<small className="aw-meeting-type">CRM stage change</small></>:labels[row.metadata.meetingOutcome]??row.metadata.meetingOutcome}</td><td className="aw-followup-note">{row.note||"—"}</td><td>{formatDate(row.createdAt)}</td><td><button type="button" className="btn-secondary aw-discovery-launch" aria-label={"View saved form for "+row.lead.businessName} onClick={()=>setDiscovery(row)}><ClipboardList size={16}/>View form</button></td></tr>)}
      </tbody></table></div>
      {!loading&&!error&&result?.items.length===0&&<p className="aw-meetings-empty">No completed meetings match this selection.</p>}
      <nav className="aw-meetings-pagination" aria-label="Completed meetings pages"><button type="button" disabled={loading||!previous.length} onClick={()=>{setCursor(previous.at(-1)??null);setPrevious(v=>v.slice(0,-1));}}><ChevronLeft size={16}/>Previous</button><span>Page {previous.length+1} · {result?.total??"—"} meetings</span><button type="button" disabled={loading||!result?.nextCursor} onClick={()=>{setPrevious(v=>[...v,cursor]);setCursor(result?.nextCursor??null);}}>Next<ChevronRight size={16}/></button></nav>

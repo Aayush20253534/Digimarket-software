@@ -2,7 +2,7 @@ import {expect,test} from "@playwright/test";
 
 test("completed meeting history spans cycles and opens historical discovery without edits",async({page})=>{
  const rows=[
-  {id:"older-event",leadId:"older-lead",createdAt:"2026-12-15T08:00:00Z",note:"Prepare proposal",metadata:{scheduledAt:"2026-12-15T07:00:00Z",meetingOutcome:"DECISION_PENDING"},lead:{businessName:"Previous cycle business",contactName:"Test contact",status:"APPROVED"}},
+  {id:"older-event",leadId:"older-lead",createdAt:"2026-12-15T08:00:00Z",note:"Prepare proposal",metadata:{scheduledAt:"2026-12-15T07:00:00Z",meetingOutcome:"STAGE_CHANGED",toStatus:"DECISION_PENDING"},lead:{businessName:"Previous cycle business",contactName:"Test contact",status:"APPROVED"}},
   {id:"newer-event",leadId:"newer-lead",createdAt:"2027-01-02T08:00:00Z",note:"Discuss next steps",metadata:{scheduledAt:"2027-01-02T07:00:00Z",meetingOutcome:"FOLLOW_UP"},lead:{businessName:"Current cycle business",contactName:"Test contact",status:"FOLLOW_UP"}},
  ];
  const queries:URLSearchParams[]=[];
@@ -31,6 +31,7 @@ test("completed meeting history spans cycles and opens historical discovery with
  const table=page.getByRole("table",{name:"Completed meetings",exact:true});
  await expect(table.getByText("Previous cycle business")).toBeVisible();
  await expect(table.getByText("Current cycle business")).toBeVisible();
+ await expect(table.getByText("CRM stage change")).toBeVisible();
  expect(queries.at(-1)?.has("from")).toBeFalsy();
  await page.screenshot({path:"test-results/completed-meetings-desktop.png"});
  await page.getByLabel("Completed meeting cycle").selectOption("2027-01");

@@ -345,6 +345,16 @@ try{
  assert.equal((await crm.meetingHistory(founder,{limit:20,q:"Morning",from:"2000-01-01",to:"2000-01-01"},true)).total,0);
 
 
+ // Older users completed meetings by directly moving into decision stages.
+ const historicalDraft=await crm.create(founder,{phone:"919812340599"});
+ const historicalMeeting=await crm.update(founder,historicalDraft.id,{version:historicalDraft.version,status:"MEETING_PROCESS",meetingOn:"2026-10-28",meetingTime:"12:30",businessName:"Historical meeting"});
+ await crm.update(founder,historicalMeeting.id,{version:historicalMeeting.version,status:"DECISION_PENDING"});
+ assert.equal((await crm.meetingHistory(founder,{limit:20,q:"Historical meeting"},true)).total,1);
+ const dormantDraft=await crm.create(founder,{phone:"919812340598"});
+ const dormantMeeting=await crm.update(founder,dormantDraft.id,{version:dormantDraft.version,status:"MEETING_PROCESS",meetingOn:"2026-10-28",meetingTime:"14:30",businessName:"Unheld dormant appointment"});
+ await crm.update(founder,dormantMeeting.id,{version:dormantMeeting.version,status:"DORMANT",meetingOutcome:"DORMANT"});
+ assert.equal((await crm.meetingHistory(founder,{limit:20,q:"Unheld dormant appointment"},true)).total,0);
+
  // Referral is an acquisition source. WhatsApp must not overwrite it.
  const referral=await crm.create(founder,{phone:"919812340503",source:"REFERRAL"});
  assert.equal(referral.source,"REFERRAL");
