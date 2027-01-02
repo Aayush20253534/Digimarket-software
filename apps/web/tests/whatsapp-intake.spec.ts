@@ -11,10 +11,27 @@ test("classifies WhatsApp intake separately from CRM and offers review on mobile
  else if(path==="/notifications/push-key")data={publicKey:null};
  else if(path==="/messages/users")data={items:[]};
  else if(path==="/leads/whatsapp-intake"&&req.method()==="POST") {const body=req.postDataJSON();rows=rows.map(row=>row.id===body.id?{...row,resolution:body.action==="accept"?"ACCEPTED":"DISMISSED",leadId:body.action==="accept"?"00000000-0000-4000-8000-000000000004":null}:row);data={};}
- else if(path==="/leads/whatsapp-intake"){const items=rows.filter(row=>["source","intent","resolution"].every(k=>!url.searchParams.get(k)||row[k as keyof Row]===url.searchParams.get(k)));data={items,total:items.length,counts:rows.map(row=>({source:row.source,resolution:row.resolution,intent:row.intent,_count:{_all:1}})),automatic:true};}
+ else if(path==="/leads/whatsapp-intake"){const visible=rows.filter(row=>["PENDING","ACCEPTED"].includes(row.resolution));const items=visible.filter(row=>["source","intent","resolution"].every(k=>!url.searchParams.get(k)||row[k as keyof Row]===url.searchParams.get(k)));data={items,total:items.length,counts:visible.map(row=>({source:row.source,resolution:row.resolution,intent:row.intent,_count:{_all:1}})),automatic:true};}
  await route.fulfill({json:{data}});
  });
- await page.setViewportSize({width:1366,height:768});await page.goto("/app/leads/whatsapp");await expect(page.getByRole("heading",{name:"WhatsApp intake"})).toBeVisible();await expect(page.getByText("Meta Ads · verified",{exact:true}).last()).toBeAttached();await expect(page.getByText("Google Ads · probable",{exact:true}).last()).toBeVisible();await expect(page.getByText("Verified Meta auto-import")).toBeVisible();await page.screenshot({path:"test-results/whatsapp-intake-desktop.png"});
+ await page.setViewportSize({width:1366,height:768});await page.goto("/app/leads/whatsapp");await expect(page.getByRole("heading",{name:"WhatsApp intake"})).toBeVisible();await expect(page.getByText("Meta Ads · verified",{exact:true}).last()).toBeAttached();await expect(page.getByText("Google Ads · probable",{exact:true}).last()).toBeVisible();await expect(page.getByText("Meta auto-import active")).toBeVisible();await page.screenshot({path:"test-results/whatsapp-intake-desktop.png"});
  await page.setViewportSize({width:390,height:844});await expect(page.getByText("Looking for a job vacancy")).toBeVisible();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBeTruthy();await page.screenshot({path:"test-results/whatsapp-intake-mobile.png",fullPage:true});
  await page.getByLabel("Attribution source").selectOption("GOOGLE_PROBABLE");await expect(page.getByText("Found AmplifyWorld through Google")).toBeVisible();await expect(page.getByText("Looking for a job vacancy")).toHaveCount(0);await page.getByRole("button",{name:"Add to CRM"}).click();await expect(page.getByText(/No matching conversations/)).toBeVisible();await page.getByLabel("Intake resolution").selectOption("ACCEPTED");await expect(page.getByRole("link",{name:"Open CRM lead"})).toBeVisible();
+ await page.getByLabel("Attribution source").selectOption("");
+ await page.getByLabel("Intake resolution").selectOption("PENDING");
+ await expect(page.getByText("Looking for a job vacancy")).toBeVisible();
+ await page.getByRole("button",{name:"Not a lead"}).click();
+ await expect(page.getByText("Looking for a job vacancy")).toHaveCount(0);
+ await page.getByLabel("Intake resolution").selectOption("");
+ await expect(page.getByText("Looking for a job vacancy")).toHaveCount(0);
+ await expect(page.getByLabel("Intake resolution").locator("option[value=DISMISSED]")).toHaveCount(0);
+ // Simulate a new remote conversation then its auto-import; refresh on focus
+ // should never leave the accepted card in the Unreviewed filter.
+ rows.push({...rows[1],id:"00000000-0000-4000-8000-000000000005",normalizedPhone:"919000000005",source:"OTHER_UNKNOWN",resolution:"PENDING",preview:"New inbound hello",leadId:null});
+ await page.getByLabel("Intake resolution").selectOption("PENDING");
+ await expect(page.getByText("New inbound hello")).toBeVisible();
+ rows=rows.map(row=>row.id.endsWith("005")?{...row,resolution:"ACCEPTED",leadId:"00000000-0000-4000-8000-000000000006"}:row);
+ await page.evaluate(()=>window.dispatchEvent(new Event("focus")));
+ await expect(page.getByText("New inbound hello")).toHaveCount(0);
+
 });

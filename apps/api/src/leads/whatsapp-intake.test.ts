@@ -22,7 +22,7 @@ function fixture(){
 }
 beforeEach(()=>{vi.stubEnv("WHATSAPP_GROQ_CLASSIFICATION","false");});
 afterEach(()=>vi.unstubAllEnvs());
-describe("verified Meta automatic intake",()=>{
+describe("Meta automatic intake and resolution hygiene",()=>{
  it("receives ordinary messages without inflating CRM counts, auto-adds signed referrals once",async()=>{
   const f=fixture();await f.service.ingestClassifiedWhatsApp(org,user,msg("1","Hello!"));expect(f.row()).toMatchObject({source:"OTHER_UNKNOWN",intent:"REVIEW",resolution:"PENDING"});expect(f.tx.lead.create).not.toHaveBeenCalled();
   await f.service.ingestClassifiedWhatsApp(org,user,msg("2",undefined,{verifiedMeta:true,adId:"123",campaignId:"456"}));expect(f.row()).toMatchObject({source:"META_VERIFIED",resolution:"ACCEPTED",adId:"123",leadId:"lead-1"});expect(f.tx.lead.create).toHaveBeenCalledTimes(1);expect(f.tx.lead.create.mock.calls[0][0].data.source).toBe("META_LEADS");
@@ -37,11 +37,35 @@ describe("verified Meta automatic intake",()=>{
   g.tx.whatsAppIntake.findMany.mockResolvedValueOnce([{id:rowId,normalizedPhone:"919876543210"}]);g.tx.lead.findFirst.mockResolvedValueOnce({id:"existing"});
   await g.service.reconcileWhatsAppIntake(org,user);expect(g.row()).toMatchObject({resolution:"EXISTING",leadId:"existing"});expect(g.tx.lead.create).not.toHaveBeenCalled();
  });
- it("reopens dismissed chats on new enquiry or new conversation, clears stale ad evidence",async()=>{
+ it("permanently suppresses dismissed contacts even after a fresh ad referral",async()=>{
   const f=fixture();await f.service.ingestClassifiedWhatsApp(org,user,msg("1","Hi"));
   await f.service.reviewWhatsAppIntake(actor,{id:rowId,version:Number(f.row()?.version),action:"dismiss"});
-  await f.service.ingestClassifiedWhatsApp(org,user,msg("2","Hello",{occurredAt:new Date("2027-01-02T11:00:00Z")}));expect(f.row()).toMatchObject({resolution:"PENDING",source:"OTHER_UNKNOWN",adId:null});
+  await f.service.ingestClassifiedWhatsApp(org,user,msg("2","Hello",{occurredAt:new Date("2027-01-02T11:00:00Z")}));
+  await f.service.ingestClassifiedWhatsApp(org,user,msg("3","Need more information",{occurredAt:new Date("2027-01-03T11:00:00Z"),verifiedMeta:true,adId:"123"}));
+  expect(f.row()).toMatchObject({resolution:"DISMISSED",source:"OTHER_UNKNOWN",adId:null});
   expect(f.tx.lead.create).not.toHaveBeenCalled();
+ });
+ it("auto-imports an exact Meta starter but retains honest attribution and upgrades on real referral",async()=>{
+  const f=fixture();await f.service.ingestClassifiedWhatsApp(org,user,msg("1","Hi, I saw AmplifyWorld on Facebook/Instagram. I'd like a growth review."));
+  expect(f.row()).toMatchObject({source:"META_PROBABLE",resolution:"ACCEPTED",adId:null,evidence:"Exact Meta Ads starter"});
+  expect(f.tx.lead.create.mock.calls[0][0].data.source).toBe("META_LEADS");
+  await f.service.ingestClassifiedWhatsApp(org,user,msg("2",undefined,{verifiedMeta:true,adId:"123"}));
+  expect(f.row()).toMatchObject({source:"META_VERIFIED",resolution:"ACCEPTED",adId:"123"});expect(f.tx.lead.create).toHaveBeenCalledTimes(1);
+ });
+ it("reconciles previous exact Meta starter matches, but not arbitrary guesses",async()=>{
+  const f=fixture();await f.service.ingestClassifiedWhatsApp(org,user,msg("1","Hi"));
+  Object.assign(f.row()!,{source:"META_PROBABLE",intent:"ENQUIRY",evidence:"Exact Meta Ads starter"});
+  f.tx.whatsAppIntake.findMany.mockResolvedValueOnce([{id:rowId,normalizedPhone:"919876543210"}]);
+  await f.service.reconcileWhatsAppIntake(org,user);expect(f.row()).toMatchObject({resolution:"ACCEPTED"});expect(f.tx.lead.create).toHaveBeenCalledTimes(1);
+ });
+ it("excludes dismissed/existing and manual CRM matches from all reads and metrics",async()=>{
+  const f=fixture();f.tx.$queryRaw.mockResolvedValueOnce([{id:rowId}]);
+  await f.service.whatsappIntake(actor,{resolution:"PENDING",limit:24,offset:0});
+  const visible={organizationId:org,resolution:{in:["PENDING","ACCEPTED"]},id:{notIn:[rowId]}};
+  expect(f.tx.whatsAppIntake.findMany).toHaveBeenCalledWith(expect.objectContaining({where:{...visible,AND:[{resolution:"PENDING"}]}}));
+  expect(f.tx.whatsAppIntake.groupBy).toHaveBeenCalledWith(expect.objectContaining({where:visible}));
+  await f.service.whatsappIntake(actor,{resolution:"DISMISSED",limit:24,offset:0});
+  expect(f.tx.whatsAppIntake.findMany).toHaveBeenLastCalledWith(expect.objectContaining({where:expect.objectContaining({resolution:{in:["PENDING","ACCEPTED"]},AND:[{resolution:"DISMISSED"}]})}));
  });
  it("never auto-adds a signed referral with an explicit opt-out or missing ad ID",async()=>{
   const f=fixture();await f.service.ingestClassifiedWhatsApp(org,user,msg("1","not interested",{verifiedMeta:true,adId:"123"}));expect(f.row()).toMatchObject({intent:"NON_LEAD",resolution:"PENDING"});expect(f.tx.lead.create).not.toHaveBeenCalled();
