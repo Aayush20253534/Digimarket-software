@@ -100,3 +100,38 @@ describe("Meta automatic intake and resolution hygiene",()=>{
  });
  it("tenant-scopes review and rejects stale version or unauthorized operator",async()=>{const f=fixture();await f.service.ingestClassifiedWhatsApp(org,user,msg("1","Hello"));await expect(f.service.reviewWhatsAppIntake({...actor,permissions:new Set(["leads.read"])},{id:rowId,version:1,action:"accept"})).rejects.toMatchObject({status:403});await expect(f.service.reviewWhatsAppIntake(actor,{id:rowId,version:99,action:"accept"})).rejects.toMatchObject({status:409});expect(f.tx.whatsAppIntake.findFirst).toHaveBeenCalledWith({where:{id:rowId,organizationId:org}});});
 });
+
+describe("Business-initiated conversations",()=>{
+ it("creates an unknown manual-review row without classifying company copy or creating a CRM lead",async()=>{
+  vi.stubEnv("WHATSAPP_TRIAGE_ENABLED","true");vi.stubEnv("VGRAPLE_TRIAGE_SECRET","s".repeat(40));vi.stubEnv("GROQ_API_KEY","fake-test-secret");
+  const f=fixture();const outbound=msg("out","Hi, I saw AmplifyWorld on Facebook/Instagram. I'd like a growth review.",{outbound:true,triageEligible:true});
+  await f.service.ingestClassifiedWhatsApp(org,user,outbound);
+  expect(f.row()).toMatchObject({source:"OTHER_UNKNOWN",intent:"REVIEW",resolution:"PENDING",triageState:"HANDOFF",preview:"",triageEventHash:null,leadId:null});
+  expect(f.tx.lead.create).not.toHaveBeenCalled();
+  await f.service.ingestClassifiedWhatsApp(org,user,outbound);
+  await f.service.ingestClassifiedWhatsApp(org,user,msg("out2","another outbound",{outbound:true}));
+  expect(f.tx.whatsAppIntake.create).toHaveBeenCalledTimes(1);
+  expect(f.tx.whatsAppIntake.update).not.toHaveBeenCalled();
+  const reply="I need a website";
+  await f.service.ingestClassifiedWhatsApp(org,user,msg("in",reply,{occurredAt:new Date(),triageEligible:true}));
+  expect(await f.service.triageFlowDecision(org,user,"+919876543210",reply,"s".repeat(40))).toBe("SILENT");
+  expect(f.row()).toMatchObject({resolution:"PENDING",triageState:"HANDOFF"});
+  expect(f.tx.lead.create).not.toHaveBeenCalled();
+  await f.service.reviewWhatsAppIntake(actor,{id:rowId,version:Number(f.row()?.version),action:"accept"});
+  expect(f.tx.lead.create.mock.calls[0][0].data.source).toBe("COLD_CALL");
+ });
+ it("ignores team/automation replies to previously received, dismissed, accepted or known contacts",async()=>{
+  const f=fixture();await f.service.ingestClassifiedWhatsApp(org,user,msg("in","Hello"));
+  const before={...f.row()};await f.service.ingestClassifiedWhatsApp(org,user,msg("out","Offer",{outbound:true}));
+  expect(f.row()).toEqual(before);
+  await f.service.reviewWhatsAppIntake(actor,{id:rowId,version:Number(f.row()?.version),action:"dismiss"});
+  await f.service.ingestClassifiedWhatsApp(org,user,msg("out3","Offer",{outbound:true}));
+  expect(f.row()).toMatchObject({resolution:"DISMISSED"});
+  const k=fixture();k.tx.lead.findFirst.mockResolvedValueOnce({id:"existing"});
+  await k.service.ingestClassifiedWhatsApp(org,user,msg("out","Offer",{outbound:true}));
+  expect(k.row()).toBeNull();expect(k.tx.lead.create).not.toHaveBeenCalled();
+  const a=fixture();await a.service.ingestClassifiedWhatsApp(org,user,msg("ad","hi",{verifiedMeta:true,adId:"123"}));
+  const accepted={...a.row()};await a.service.ingestClassifiedWhatsApp(org,user,msg("out","Offer",{outbound:true}));
+  expect(a.row()).toEqual(accepted);expect(a.tx.lead.create).toHaveBeenCalledTimes(1);
+ });
+});

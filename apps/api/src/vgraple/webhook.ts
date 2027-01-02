@@ -31,14 +31,14 @@ type ObjectMap = Record<string, unknown>;
 const object = (value: unknown): ObjectMap | null =>
   value !== null && typeof value === "object" && !Array.isArray(value) ? value as ObjectMap : null;
 
-export function inboundVGraplePhone(event: unknown, nowSeconds = Math.floor(Date.now() / 1000)): string | null {
+function vgrapleMessagePhone(event: unknown, direction: "inbound"|"outbound", nowSeconds: number): string | null {
   const envelope = object(event);
-  if (!envelope || envelope.type !== "message.received" || envelope._test === true) return null;
+  if (!envelope || envelope.type !== (direction==="inbound"?"message.received":"message.sent") || envelope._test === true) return null;
   const data = object(envelope.data);
   if (!data || data._test === true || !Number.isSafeInteger(envelope.created) ||
     Math.abs(nowSeconds - (envelope.created as number)) > 3600) return null;
   const message = object(data.message), contact = object(data.contact);
-  if (!message || !contact || message.direction !== "inbound" || message.channel !== "whatsapp") return null;
+  if (!message || !contact || message.direction !== direction || message.channel !== "whatsapp") return null;
 
   // Never add group chats, broadcast messages, forwarded participant identifiers or tests.
   for (const source of [data, message]) {
@@ -63,6 +63,10 @@ export function inboundVGraplePhone(event: unknown, nowSeconds = Math.floor(Date
   if (typeof rawPhone !== "string" || !/^\+?[0-9][0-9\s().-]{5,24}$/.test(rawPhone.trim())) return null;
   const digits = rawPhone.replace(/\D/g, "");
   return digits.length >= 7 && digits.length <= 15 ? "+" + digits : null;
+}
+
+export function inboundVGraplePhone(event:unknown,nowSeconds=Math.floor(Date.now()/1000)):string|null{
+ return vgrapleMessagePhone(event,"inbound",nowSeconds);
 }
 
 const safeId=(value:unknown)=>typeof value==="string"&&/^[a-zA-Z0-9_.:-]{1,100}$/.test(value)?value:undefined;
@@ -90,6 +94,18 @@ export function inboundVGrapleSignal(event:unknown,nowSeconds=Math.floor(Date.no
  if(body&&isTestMessage(body))return null;
  const wamid=typeof message.wa_message_id==="string"&&message.wa_message_id.length<=512?message.wa_message_id:undefined;
  return {phone,eventId:wamid?"wa:"+wamid:"vgraple:"+envelopeId,occurredAt:new Date((envelope.created as number)*1000),text:body,triageEligible:message.type==="text"||!!caption||!!filename};
+}
+
+// Outbound messages identify the recipient only. Never classify the agency's own
+// words as a customer's intent or retain outbound content.
+export function outboundVGrapleSignal(event:unknown,nowSeconds=Math.floor(Date.now()/1000)):WhatsAppSignal|null{
+ const phone=vgrapleMessagePhone(event,"outbound",nowSeconds);
+ const envelope=object(event),data=object(envelope?.data),message=object(data?.message);
+ const envelopeId=safeId(envelope?.id);
+ if(!phone||!envelope||!envelopeId||!message||!["sent","delivered","read"].includes(String(message.status))||message.error!=null||message.is_forwarded===true)return null;
+ if(typeof message.body==="string"&&isTestMessage(message.body))return null;
+ const wamid=typeof message.wa_message_id==="string"&&message.wa_message_id.length<=512?message.wa_message_id:undefined;
+ return {phone,eventId:wamid?"wa:"+wamid:"vgraple:"+envelopeId,occurredAt:new Date((envelope.created as number)*1000),outbound:true};
 }
 
 export function configuredVGraple() {
@@ -134,7 +150,7 @@ export function registerVGrapleWebhook(app: Express, auth: AuthService) {
     let event: unknown;
     try { event = JSON.parse(req.body.toString("utf8")); }
     catch { return res.status(400).json({ error: { code: "INVALID_PAYLOAD", message: "Invalid JSON" } }); }
-    const signal = inboundVGrapleSignal(event);
+    const signal = inboundVGrapleSignal(event)??outboundVGrapleSignal(event);
     const result = signal?await leads.ingestClassifiedWhatsApp(config.organizationId,config.createdById,signal):null;
     // Also acknowledge valid test or irrelevant events without creating any leads.
     return res.status(200).json({ data: { received: true, processed: result?.processed ? 1 : 0 } });

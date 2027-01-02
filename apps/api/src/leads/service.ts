@@ -212,13 +212,13 @@ export class LeadsService {
  private async lockWhatsApp(tx:Tx,organizationId:string,normalized:string){
    for(const variant of phoneVariants(normalized))await tx.$queryRaw`SELECT 1 AS acquired FROM (SELECT pg_advisory_xact_lock(hashtextextended(${organizationId+":"+variant},0))) AS lock_row`;
  }
- private intakeLeadSource(source:string):NonNullable<LeadCreateInput["source"]>{
-   return source==="META_VERIFIED"||source==="META_PROBABLE"?"META_LEADS":source==="GOOGLE_PROBABLE"?"GOOGLE_ADS":"WHATSAPP_OTHER";
+ private intakeLeadSource(source:string,evidence:string|null):NonNullable<LeadCreateInput["source"]>{
+   return source==="META_VERIFIED"||source==="META_PROBABLE"?"META_LEADS":source==="GOOGLE_PROBABLE"?"GOOGLE_ADS":source==="OTHER_UNKNOWN"&&evidence==="Outbound WhatsApp message (source unknown)"?"COLD_CALL":"WHATSAPP_OTHER";
  }
  private async acceptIntake(tx:Tx,actor:Principal,row:{id:string;normalizedPhone:string;source:string;adId:string|null;evidence:string|null},source?:NonNullable<LeadCreateInput["source"]>){
    const known=await this.findKnownWhatsApp(tx,actor.organizationId,row.normalizedPhone);
    if(known.known)return tx.whatsAppIntake.update({where:{id:row.id},data:{resolution:"EXISTING",leadId:known.leadId,version:{increment:1}}});
-   const lead=await this.addIn(tx,actor,{phone:"+"+row.normalizedPhone,source:source??this.intakeLeadSource(row.source)});
+   const lead=await this.addIn(tx,actor,{phone:"+"+row.normalizedPhone,source:source??this.intakeLeadSource(row.source,row.evidence)});
    await tx.leadActivity.create({data:{leadId:lead.id,actorId:actor.userId,kind:"DETAILS_UPDATED",metadata:{whatsappIntakeId:row.id,sourceEvidence:row.source,providerAdId:row.adId,evidence:row.evidence}}});
    return tx.whatsAppIntake.update({where:{id:row.id},data:{resolution:"ACCEPTED",leadId:lead.id,version:{increment:1}}});
  }
@@ -231,8 +231,8 @@ export class LeadsService {
    const actor:Principal={userId:createdById,organizationId,sessionId:"whatsapp-intake",roles:["FOUNDER"],permissions:new Set(["leads.create"])};
    const hash=signalKey(signal.eventId);
    if(await this.db.whatsAppIntakeReceipt.findUnique({where:{organizationId_eventHash:{organizationId,eventHash:hash}}}))return {received:true,processed:false};
-   const initial=triageEnabled()?classifySignal(signal):await classifyAmbiguous(signal);
-   const track=triageEnabled()&&signal.triageEligible&&!!signal.text;
+   const initial=signal.outbound?classifySignal({ ...signal,text:undefined,verifiedMeta:false }):triageEnabled()?classifySignal(signal):await classifyAmbiguous(signal);
+   const track=!signal.outbound&&triageEnabled()&&signal.triageEligible&&!!signal.text;
    const tracking=track?{triageTextHash:triageTextHash(signal.text!,process.env.VGRAPLE_TRIAGE_SECRET!),triageEventHash:hash}:{};
    return this.db.$transaction(async tx=>{
      await this.lockWhatsApp(tx,organizationId,normalized);
@@ -240,6 +240,18 @@ export class LeadsService {
      if(!receipt.count)return {received:true,processed:false};
      const known=await this.findKnownWhatsApp(tx,organizationId,normalized);
      const stored=await tx.whatsAppIntake.findUnique({where:{organizationId_normalizedPhone:{organizationId,normalizedPhone:normalized}}});
+     // A team-initiated contact with no existing CRM or intake row enters manual
+     // review. Outbound echoes from automation or an existing conversation must
+     // not replace inbound evidence, reopen dismissed rows, or trigger AI.
+     if(signal.outbound){
+       if(!stored&&!known.known)await tx.whatsAppIntake.create({data:{
+         organizationId,normalizedPhone:normalized,source:"OTHER_UNKNOWN",intent:"REVIEW",
+         resolution:"PENDING",method:"RULE",reason:"Business-initiated WhatsApp conversation; confirm lead manually",
+         preview:"",evidence:"Outbound WhatsApp message (source unknown)",triageState:"HANDOFF",leadId:null,
+         firstSeenAt:signal.occurredAt,lastSeenAt:signal.occurredAt
+       }});
+       return {received:true,processed:true};
+     }
      // Dismissal is permanent for the same contact, including later ad events.
      // Preserve the audit record without displaying or promoting it again.
      if(stored?.resolution==="DISMISSED"||stored?.resolution==="EXISTING")return {received:true,processed:true};

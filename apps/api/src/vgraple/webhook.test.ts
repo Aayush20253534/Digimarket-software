@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { inboundVGraplePhone, inboundVGrapleSignal, validVGrapleSignature } from "./webhook";
+import { inboundVGraplePhone, inboundVGrapleSignal, outboundVGrapleSignal, validVGrapleSignature } from "./webhook";
 
 const nowSeconds = 1_800_000_000;
 const secret = "whsec_" + "s".repeat(40);
@@ -73,5 +73,24 @@ describe("VGraple classified intake signal",()=>{
  expect(inboundVGrapleSignal({...event,data:{lead:{...lead,source:"manual"}}},nowSeconds)).toBeNull();
  expect(inboundVGrapleSignal({...event,data:{lead:{...lead,ad_id:null}}},nowSeconds)).toBeNull();
  expect(inboundVGrapleSignal({...event,_test:true},nowSeconds)).toBeNull();
+ });
+});
+
+describe("VGraple outbound review signal",()=>{
+ const outbound={...inbound,type:"message.sent",data:{...inbound.data,message:{...inbound.data.message,direction:"outbound",status:"sent",type:"text",body:"Hi, I saw your Instagram ad; looking for a job",wa_message_id:"wamid.outbound"}}};
+ it("captures the recipient of a sent WhatsApp message without storing its text or inferring ad intent",()=>{
+  expect(inboundVGrapleSignal(outbound,nowSeconds)).toBeNull();
+  expect(outboundVGrapleSignal(outbound,nowSeconds)).toEqual({phone:"+919876543210",eventId:"wa:wamid.outbound",occurredAt:new Date(nowSeconds*1000),outbound:true});
+ });
+ it("ignores failures, wrong direction/channel, tests, historical imports and groups",()=>{
+  const change=(fields:Record<string,unknown>)=>({...outbound,data:{...outbound.data,message:{...outbound.data.message,...fields}}});
+  expect(outboundVGrapleSignal(change({status:"failed"}),nowSeconds)).toBeNull();
+  expect(outboundVGrapleSignal(change({error:{code:123}}),nowSeconds)).toBeNull();
+  expect(outboundVGrapleSignal(change({direction:"inbound"}),nowSeconds)).toBeNull();
+  expect(outboundVGrapleSignal(change({channel:"instagram"}),nowSeconds)).toBeNull();
+  expect(outboundVGrapleSignal(change({group_id:"group42"}),nowSeconds)).toBeNull();
+  expect(outboundVGrapleSignal(change({body:"AWMetaQATest0101"}),nowSeconds)).toBeNull();
+  expect(outboundVGrapleSignal(change({wa_timestamp:new Date((nowSeconds-7200)*1000).toISOString()}),nowSeconds)).toBeNull();
+  expect(outboundVGrapleSignal({...outbound,_test:true},nowSeconds)).toBeNull();
  });
 });
