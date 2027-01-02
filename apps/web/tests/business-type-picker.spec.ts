@@ -1,0 +1,87 @@
+import {expect,test} from "@playwright/test";
+test("business types show four options, filter by prefix, and persist optional subtypes",async({page})=>{
+ const id="00000000-0000-4000-8000-000000000001",now="2027-01-02T10:00:00Z";
+ let lead:Record<string,unknown>={id,businessName:"Example Cafe",contactName:"Example",phone:"9000000001",businessType:"Food & Beverage",businessSubtype:"Cafe",source:"COLD_CALL",status:"PENDING",temperature:"UNCLASSIFIED",location:null,googleMapsUrl:null,websiteUrl:null,instagramUrl:null,createdById:"user",nextFollowUpAt:null,meetingAt:null,version:1,createdAt:now,updatedAt:now,canEdit:true,activities:[]};
+ let writes:Record<string,unknown>[]=[];
+ await page.clock.setFixedTime(new Date(now));
+ await page.route("**/api/v1/**",async route=>{
+   const req=route.request(),path=new URL(req.url()).pathname.slice(7);let data:unknown=[];
+   if(path==="/auth/refresh")data={next:"SIGNED_IN",accessToken:"test",user:{id:"user",organizationId:"org",loginId:"test",displayName:"Test Founder",status:"ACTIVE",mustChangePassword:false}};
+   else if(path==="/me")data={userId:"user",organizationId:"org",roles:["FOUNDER"],permissions:["leads.read","leads.create","leads.update","reports.business.read"]};
+   else if(path==="/notifications")data={items:[],unreadCount:0};
+   else if(path==="/notifications/push-key")data={publicKey:null};
+   else if(path==="/messages/users")data={items:[]};
+   else if(path==="/leads")data={items:[lead],total:1,nextCursor:null};
+   else if(path==="/leads/"+id){if(req.method()==="PUT"){const body=req.postDataJSON();writes.push(body);lead={...lead,...body,version:Number(lead.version)+1};}data=lead;}
+   else if(path==="/leads/metrics")data={total:1,pending:1,yetToCall:0,meetingProcess:0,decisionPending:0,agreementPending:0,followUp:0,approved:0,rejected:0,converted:0,callNotPicking:0,callBusy:0,conversionRatePercent:0};
+   else if(path==="/reports/leads")data={trends:{daily:[]},sources:[]};
+   await route.fulfill({json:{data}});
+ });
+ await page.setViewportSize({width:1366,height:768});
+ await page.goto("/app/leads");
+ await page.getByRole("row",{name:"Open lead Example"}).getByText("Example Cafe",{exact:true}).click();
+ const picker=page.getByRole("combobox",{name:"Business type",exact:true});
+ await expect(picker).toHaveValue("Food & Beverage");
+ await expect(page.getByLabel("Business subtype (optional)")).toHaveValue("Cafe");
+ await picker.click();
+ const list=page.getByRole("listbox",{name:"Business type options"});
+ await expect(list).toBeVisible();
+ const dimensions=await list.evaluate(el=>({height:el.clientHeight,scroll:el.scrollHeight}));
+ expect(dimensions.height).toBe(176);expect(dimensions.scroll).toBeGreaterThan(dimensions.height);
+ await list.scrollIntoViewIfNeeded();
+ await page.screenshot({path:"test-results/business-type-desktop.png"});
+ await picker.fill("B");
+ await expect(list.getByRole("option")).toHaveCount(2);
+ await expect(list.getByRole("option").nth(0)).toHaveText("Bars & Nightlife");
+ await expect(list.getByRole("option").nth(1)).toHaveText("Beauty, Fitness & Wellness");
+ await picker.press("ArrowDown");await picker.press("Enter");
+ await expect(picker).toHaveValue("Beauty, Fitness & Wellness");
+ await expect(page.getByLabel("Business subtype (optional)")).toHaveValue("");
+ await page.getByLabel("Business subtype (optional)").fill("Salon");
+ await page.getByRole("button",{name:"Save details and stage"}).click();
+ await expect.poll(()=>writes.at(-1)).toMatchObject({businessType:"Beauty, Fitness & Wellness",businessSubtype:"Salon"});
+ await expect(picker).toHaveValue("Beauty, Fitness & Wellness");
+ await page.setViewportSize({width:390,height:844});
+ await picker.scrollIntoViewIfNeeded();
+ await picker.click();await picker.fill("Oth");
+ await expect(list.getByRole("option")).toHaveCount(1);
+ await list.getByRole("option",{name:"Others"}).click();
+ await page.getByLabel("Business subtype (optional)").fill("Custom business");
+ await page.getByLabel("Business subtype (optional)").scrollIntoViewIfNeeded();
+ await page.screenshot({path:"test-results/business-type-mobile.png"});
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBeTruthy();
+ await page.getByRole("button",{name:"Save details and stage"}).click();
+ await expect.poll(()=>writes.at(-1)).toMatchObject({businessType:"Others",businessSubtype:"Custom business"});
+ await page.reload();
+ await page.getByRole("row",{name:"Open lead Example"}).getByText("Example Cafe",{exact:true}).click();
+ await expect(picker).toHaveValue("Others");
+ await expect(page.getByLabel("Business subtype (optional)")).toHaveValue("Custom business");
+});
+
+test("client agreement keeps the same searchable category and subdivision",async({page})=>{
+ const id="00000000-0000-4000-8000-000000000050";
+ let client:Record<string,unknown>={id,businessName:"Example Cafe",businessType:"Food & Beverage",businessSubtype:"Cafe",phone:"9000000000",email:null,location:null,notes:null,contractStartOn:"2027-01-01",contractEndOn:"2027-01-31",monthlyFee:"5000",monthlyAdBudget:"2000",status:"ACTIVE",version:1,agreementExpired:false,contacts:[],sourceLead:null,_count:{workCycles:0}};
+ let saved:Record<string,unknown>|null=null;
+ await page.route("**/api/v1/**",async route=>{
+  const req=route.request(),path=new URL(req.url()).pathname.slice(7);let data:unknown=[];
+  if(path==="/auth/refresh")data={next:"SIGNED_IN",accessToken:"test",user:{id:"user",organizationId:"org",loginId:"test",displayName:"Test Founder",status:"ACTIVE",mustChangePassword:false}};
+  else if(path==="/me")data={userId:"user",organizationId:"org",roles:["FOUNDER"],permissions:["clients.read","clients.edit"]};
+  else if(path==="/notifications")data={items:[],unreadCount:0};
+  else if(path==="/notifications/push-key")data={publicKey:null};
+  else if(path==="/messages/users")data={items:[]};
+  else if(path==="/clients/"+id){if(req.method()==="PUT"){saved=req.postDataJSON();client={...client,...saved,version:2};}data=client;}
+  else if(path==="/clients/"+id+"/overview")data={cycle:{key:"2027-01"},readiness:{videos:0,posts:0,festival:0,videosDelivered:0,postsDelivered:0,festivalDelivered:0},financial:null,history:[]};
+  await route.fulfill({json:{data}});
+ });
+ await page.setViewportSize({width:1366,height:768});await page.goto("/app/clients/"+id);
+ await page.getByRole("tab",{name:"Agreement",exact:true}).click();
+ const picker=page.getByRole("combobox",{name:"Business category",exact:true});
+ await expect(picker).toHaveValue("Food & Beverage");
+ await expect(page.getByLabel("Business subtype (optional)")).toHaveValue("Cafe");
+ await picker.fill("Travel");
+ await page.getByRole("option",{name:"Travel & Tourism"}).click();
+ await page.getByLabel("Business subtype (optional)").fill("Tour agency");
+ await page.getByRole("button",{name:"Save client & agreement"}).click();
+ await expect.poll(()=>saved).toMatchObject({businessType:"Travel & Tourism",businessSubtype:"Tour agency"});
+ await expect(picker).toHaveValue("Travel & Tourism");
+});

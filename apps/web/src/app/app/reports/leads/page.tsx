@@ -9,7 +9,7 @@ import {Notice,PageHeader,Spinner} from "@/components/ui";
 
 type Count={name:string;count:number};
 type LeadRow={id:string;businessName:string;contactName:string|null;phone:string|null;
- source:string;status:string;businessType:string|null;location:string|null;
+ source:string;status:string;businessType:string|null;businessSubtype?:string|null;location:string|null;
  createdAt:string;updatedAt:string;nextFollowUpAt:string|null;
  approved:boolean;converted:boolean;ageDays:number};
 type Source={name:string;total:number;approved:number;converted:number;approvalRate:number;conversionRate:number};
@@ -226,7 +226,7 @@ export default function LeadBreakdownPage(){
       <td>{date(lead.createdAt)}</td>
       <td><Link className="aw-lead-row-link" href={"/app/leads?focus="+encodeURIComponent(lead.id)}>{lead.businessName}</Link>
        <small>{lead.contactName||"No contact"}{lead.phone?" · "+lead.phone:""}</small></td>
-      <td>{label(lead.source)}</td><td>{lead.businessType||"Unspecified"}<small>{lead.location||"Unknown location"}</small></td>
+      <td>{label(lead.source)}</td><td>{lead.businessType||"Unspecified"}{lead.businessSubtype&&<small>{lead.businessSubtype}</small>}<small>{lead.location||"Unknown location"}</small></td>
       <td><span className="aw-lead-stage">{label(lead.status)}</span></td>
       <td>{lead.converted?"Converted":lead.approved?"Approved only":"Not converted"}</td>
       <td>{lead.ageDays}d</td><td>{date(lead.updatedAt)}</td><td>{date(lead.nextFollowUpAt)}</td>

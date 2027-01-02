@@ -599,6 +599,8 @@ model Lead {
   phone             String?     @db.VarChar(40)
   normalizedPhone   String?     @db.VarChar(20)
   businessType      String?     @db.VarChar(120)
+  businessSubtype String? @db.VarChar(120)
+  businessTypeOriginal String? @db.VarChar(120)
   location          String?     @db.VarChar(240)
   googleMapsUrl     String?     @db.VarChar(1000)
   websiteUrl        String?     @db.VarChar(500)
@@ -679,6 +681,8 @@ model Client {
   createdById String @db.Uuid
   businessName String @db.VarChar(180)
   businessType String? @db.VarChar(120)
+  businessSubtype String? @db.VarChar(120)
+  businessTypeOriginal String? @db.VarChar(120)
   phone String? @db.VarChar(40)
   email String? @db.VarChar(255)
   location String? @db.VarChar(240)

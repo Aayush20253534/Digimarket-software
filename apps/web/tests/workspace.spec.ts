@@ -918,6 +918,8 @@ test("admin policy, founder operations, note persistence, Drive, and employee pe
   await page.getByLabel("Contact name",{exact:true}).fill("CI Contact");
   await page.getByLabel("Business name",{exact:true}).fill("Founder CI Lead");
   await page.getByLabel("Business type",{exact:true}).fill("Retail");
+  await page.getByRole("option",{name:"Retail & E-commerce"}).click();
+  await page.getByLabel("Business subtype (optional)").fill("Retail");
   await page.getByLabel("Address").fill("17 Civil Lines, Prayagraj");
   await page.getByLabel("Google Maps link").fill("https://maps.app.goo.gl/abcdEFG123");
   await page.getByLabel("Lead status").selectOption("MEETING_PROCESS");

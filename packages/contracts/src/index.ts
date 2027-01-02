@@ -1,4 +1,5 @@
 export * from "./business-period";
+export * from "./business-types";
 import {leadCycleKeySchema} from "./business-period";
 import { z } from "zod";
 
@@ -176,7 +177,7 @@ export const leadUpdateSchema = z.strictObject({
  version:z.number().int().min(1),
  contactName:z.string().trim().max(160).optional(),
  businessName:z.string().trim().max(180).optional(),
- businessType:z.string().trim().max(120).optional(),
+ businessType:z.string().trim().max(120).optional(),businessSubtype:z.string().trim().max(120).optional(),
  location:z.string().trim().max(240).optional(),
  googleMapsUrl:leadGoogleMapsUrlSchema.optional(),
  source:leadSourceSchema.optional(),
@@ -230,7 +231,7 @@ const optionalClientUrl=z.union([z.url({protocol:/^https?$/}).max(500),z.literal
 const optionalClientEmail=z.union([z.email().max(255),z.literal("")]).optional();
 export const clientCreateSchema=z.strictObject({
  businessName:z.string().trim().min(2).max(180),
- businessType:z.string().trim().max(120).optional(),phone:z.string().trim().max(40).optional(),
+ businessType:z.string().trim().max(120).optional(),businessSubtype:z.string().trim().max(120).optional(),phone:z.string().trim().max(40).optional(),
  email:optionalClientEmail,location:z.string().trim().max(240).optional(),
  websiteUrl:optionalClientUrl,instagramUrl:optionalClientUrl,facebookUrl:optionalClientUrl,
  notes:z.string().trim().max(2000).optional(),

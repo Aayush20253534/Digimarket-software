@@ -27,11 +27,11 @@ export class InsightsService{
   // Personal-only index: creator, assignee, or owner. Broader module permissions
   // must never turn search into an organization-wide directory.
   if(can(a,"leads.read"))parts.push(this.db.lead.findMany({
-   where:{organizationId:org,deletedAt:null,OR:[{createdById:me},{assignedToId:me}],AND:[{OR:[{businessName:match},{contactName:match},{phone:match},{businessType:match},{location:match},{source:match},{websiteUrl:match},{instagramUrl:match}]}]},
+   where:{organizationId:org,deletedAt:null,OR:[{createdById:me},{assignedToId:me}],AND:[{OR:[{businessName:match},{contactName:match},{phone:match},{businessType:match},{businessSubtype:match},{location:match},{source:match},{websiteUrl:match},{instagramUrl:match}]}]},
    take:8,orderBy:{updatedAt:"desc"},select:{id:true,businessName:true,status:true},
   }).then(rows=>rows.map(x=>({kind:"lead",id:x.id,title:x.businessName,detail:"Lead · "+x.status,href:url("leads",x.id)}))));
   if(can(a,"clients.read"))parts.push(this.db.client.findMany({
-   where:{organizationId:org,createdById:me,OR:[{businessName:match},{businessType:match},{phone:match},{email:match},{location:match},{websiteUrl:match},{instagramUrl:match},{facebookUrl:match},{notes:match}]},take:8,orderBy:{updatedAt:"desc"},
+   where:{organizationId:org,createdById:me,OR:[{businessName:match},{businessType:match},{businessSubtype:match},{phone:match},{email:match},{location:match},{websiteUrl:match},{instagramUrl:match},{facebookUrl:match},{notes:match}]},take:8,orderBy:{updatedAt:"desc"},
    select:{id:true,businessName:true,status:true},
   }).then(rows=>rows.map(x=>({kind:"client",id:x.id,title:x.businessName,detail:"Client · "+x.status,href:url("clients",x.id)}))));
   if(can(a,"projects.read"))parts.push(this.db.project.findMany({

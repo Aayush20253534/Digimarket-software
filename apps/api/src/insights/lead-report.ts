@@ -37,13 +37,13 @@ export class LeadAnalyticsService{
      q.source==="COLD_CALL"?[{source:"COLD_CALL"},{source:null}]:q.source==="REFERRAL"?[{source:"REFERRAL"}]:q.source==="GOOGLE_ADS"?[{source:"GOOGLE_ADS"}]:[{source:{notIn:["META_LEADS","WHATSAPP","COLD_CALL","REFERRAL","GOOGLE_ADS"]}}]}]}:{}),
    ...(q.stage?{status:q.stage as Prisma.EnumLeadStageFilter["equals"]}:{}),
    ...(q.assignedToId?{assignedToId:q.assignedToId}:{}),
-   ...(q.businessType?{businessType:q.businessType}:{}),
+   ...(q.businessType?{businessType:q.businessType==="Not specified"?null:q.businessType}:{}),
    ...(q.location?{location:q.location}:{}),
    ...(q.q?{OR:[
      {businessName:{contains:q.q,mode:"insensitive"}},
      {contactName:{contains:q.q,mode:"insensitive"}},
      {phone:{contains:q.q}},
-     {businessType:{contains:q.q,mode:"insensitive"}},
+     {businessType:{contains:q.q,mode:"insensitive"}},{businessSubtype:{contains:q.q,mode:"insensitive"}},
      {location:{contains:q.q,mode:"insensitive"}},
      {assignee:{displayName:{contains:q.q,mode:"insensitive"}}},
    ]}:{})
@@ -52,7 +52,7 @@ export class LeadAnalyticsService{
  private async snapshot(a:Principal,q:LeadAnalyticsQuery){
   const where=this.scoped(a,q);
   const leads=await this.db.lead.findMany({where,orderBy:[{createdAt:"desc"},{id:"desc"}],
-   select:{id:true,businessName:true,contactName:true,phone:true,businessType:true,location:true,
+   select:{id:true,businessName:true,contactName:true,phone:true,businessType:true,businessSubtype:true,location:true,
     source:true,status:true,assignedToId:true,nextFollowUpAt:true,createdAt:true,updatedAt:true,
     assignee:{select:{displayName:true}},convertedClient:{select:{id:true,createdAt:true}}},
   });
@@ -129,7 +129,7 @@ export class LeadAnalyticsService{
   const start=(q.page-1)*q.limit;
   const items=leads.slice(start,start+q.limit).map(x=>({
    id:x.id,businessName:x.businessName,contactName:x.contactName,phone:x.phone,
-   source:acquisition(x.source),status:x.status,businessType:x.businessType,location:x.location,
+   source:acquisition(x.source),status:x.status,businessType:x.businessType,businessSubtype:x.businessSubtype,location:x.location,
    assignedToId:x.assignedToId,assignee:x.assignee?.displayName??"Unassigned",
    createdAt:x.createdAt.toISOString(),updatedAt:x.updatedAt.toISOString(),
    nextFollowUpAt:x.nextFollowUpAt?.toISOString()??null,
@@ -163,10 +163,10 @@ export class LeadAnalyticsService{
  async csv(a:Principal,q:LeadAnalyticsQuery){
   const rows=await this.snapshot(a,q);
   if(rows.length>5000)throw invalid("CSV export is limited to 5,000 matching leads. Narrow the reporting filters.");
-  const head=["Business","Contact","Phone","Source","Status","Client Converted","Type","Location","Created","Last Updated","Next Follow-up"];
+  const head=["Business","Contact","Phone","Source","Status","Client Converted","Type","Subtype","Location","Created","Last Updated","Next Follow-up"];
   const csv=[head.map(safeCsv).join(","),...rows.map(x=>[
    x.businessName,x.contactName,x.phone,acquisition(x.source),x.status,
-   (x.status==="APPROVED"||x.status==="EXPIRED")&&!!x.convertedClient?"Yes":"No",x.businessType,x.location,
+   (x.status==="APPROVED"||x.status==="EXPIRED")&&!!x.convertedClient?"Yes":"No",x.businessType,x.businessSubtype,x.location,
    x.createdAt.toISOString(),x.updatedAt.toISOString(),
    x.nextFollowUpAt?.toISOString()??"",
   ].map(safeCsv).join(","))].join("\r\n");

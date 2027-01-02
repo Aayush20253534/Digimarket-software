@@ -174,7 +174,8 @@ try{
 
  const updated=await clients.update(team,client.id,{version:1,businessName:"Agency Cafe Updated",businessType:"Hospitality"});
  assert.equal(updated.version,2);
- assert.equal(updated.businessType,"Hospitality");
+ assert.equal(updated.businessType,"Hotels & Hospitality");
+ assert.equal(updated.businessSubtype,"Hospitality");
  await assert.rejects(()=>clients.update(team,client.id,{version:2,monthlyFee:"15000"}),fail(403));
  const financeEditor={...team,permissions:new Set([...team.permissions,"finance.read.all"])};
  const agreement=await clients.update(financeEditor,client.id,{

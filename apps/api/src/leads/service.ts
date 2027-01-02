@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { Prisma, type PrismaClient } from "@digimarket/db";
-import {leadCycleTimestampRange,agencyToday,meetingDiscoveryDataSchema} from "@digimarket/contracts";
+import {leadCycleTimestampRange,agencyToday,meetingDiscoveryDataSchema,businessTypePatch} from "@digimarket/contracts";
 import type { LeadCreateInput, LeadUpdateInput, LeadListQuery, LeadBulkDeleteInput, FollowUpListQuery, LeadTemperature, MeetingListQuery, MeetingConflictQuery, MeetingDiscoverySave } from "@digimarket/contracts";
 import type { Principal } from "../auth/service";
 import { AuthError, forbidden, invalid } from "../auth/errors";
@@ -439,6 +439,7 @@ export class LeadsService {
      ...(input.q?{OR:[{businessName:{contains:input.q,mode:"insensitive"}},
        {contactName:{contains:input.q,mode:"insensitive"}},
        {location:{contains:input.q,mode:"insensitive"}},
+       {businessType:{contains:input.q,mode:"insensitive"}},{businessSubtype:{contains:input.q,mode:"insensitive"}},
        {phone:{contains:input.q}}]}:{}),
    };
    const [total,rows]=await Promise.all([
@@ -446,7 +447,7 @@ export class LeadsService {
      this.db.lead.findMany({where,take:input.limit+1,
      ...(input.cursor?{cursor:{id:input.cursor},skip:1}:{}),
      orderBy:[{[input.sort??"createdAt"]:input.direction??"desc"} as Prisma.LeadOrderByWithRelationInput,{id:input.direction??"desc"}],
-     select:{id:true,businessName:true,contactName:true,phone:true,businessType:true,location:true,
+     select:{id:true,businessName:true,contactName:true,phone:true,businessType:true,businessSubtype:true,location:true,
        websiteUrl:true,instagramUrl:true,googleMapsUrl:true,source:true,status:true,temperature:true,stageNote:true,assignedToId:true,createdById:true,
        nextFollowUpAt:true,meetingAt:true,version:true,createdAt:true,updatedAt:true,
        assignee:{select:{displayName:true}},_count:{select:{duplicateMatches:true,duplicateCandidates:true}}}}),
@@ -684,7 +685,7 @@ export class LeadsService {
      data.businessName=name;data.normalizedBusinessName=clean(name);
    }
    if(changes.contactName!==undefined)data.contactName=urlOrNull(changes.contactName);
-   if(changes.businessType!==undefined)data.businessType=urlOrNull(changes.businessType);
+   Object.assign(data,businessTypePatch(changes,current));
    if(changes.location!==undefined)data.location=urlOrNull(changes.location);
    if(changes.googleMapsUrl!==undefined)data.googleMapsUrl=urlOrNull(changes.googleMapsUrl);
    if(changes.source!==undefined)data.source=changes.source;
@@ -734,7 +735,7 @@ export class LeadsService {
        if(!existing){
          const client=await tx.client.create({data:{
            organizationId:a.organizationId,sourceLeadId:id,createdById:a.userId,
-           businessName:changed.businessName,businessType:changed.businessType,
+           businessName:changed.businessName,businessType:changed.businessType,businessSubtype:changed.businessSubtype,businessTypeOriginal:changed.businessTypeOriginal,
            phone:changed.phone,
            ...(changed.contactName?{contacts:{create:{
              name:changed.contactName,phone:changed.phone,isPrimary:true,
@@ -845,10 +846,10 @@ export class LeadsService {
    const rows=await this.db.lead.findMany({where:{organizationId:a.organizationId,deletedAt:null,...(cycle?{createdAt:leadCycleTimestampRange(cycle)}:{})},
      orderBy:{createdAt:"desc"},take:5001});
    if(rows.length>5000)throw invalid("Export limit is 5,000 rows");
-   const head=["id","business_name","contact_name","phone","business_type","location","website_url","instagram_url",
+   const head=["id","business_name","contact_name","phone","business_type","business_subtype","location","website_url","instagram_url",
      "source","stage","next_follow_up","created_at","temperature"];
    const csv=[head.join(","),...rows.map(r=>[
-     r.id,r.businessName,r.contactName??"",r.phone??"",r.businessType??"",r.location??"",r.websiteUrl??"",
+     r.id,r.businessName,r.contactName??"",r.phone??"",r.businessType??"",r.businessSubtype??"",r.location??"",r.websiteUrl??"",
      r.instagramUrl??"",r.source??"",r.status,r.nextFollowUpAt?.toISOString()??"",
      r.createdAt.toISOString(),r.temperature??"UNCLASSIFIED",
    ].map(safeCSV).join(","))].join("\r\n")+"\r\n";

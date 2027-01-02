@@ -1,4 +1,6 @@
 "use client";
+import { BusinessTypeFields } from "@/components/business-type-picker";
+import { normalizeBusinessType } from "@digimarket/contracts";
 import {FormEvent,useCallback,useEffect,useState} from "react";
 import Link from "next/link";
 import {useParams} from "next/navigation";
@@ -21,15 +23,15 @@ type Onboarding=typeof clientOnboardingSchema.options[number];
 type Overview={cycle:{key:string};readiness:{from?:string|null;to?:string|null;videos:number;posts:number;festival:number;videosDelivered:number;postsDelivered:number;festivalDelivered:number};financial:{invoiceCount:number;invoiceTotal:string;invoicePaid:string;invoiceOutstanding:string;verifiedPayments:string;paymentCount:number;funds:{received:string;spent:string;closing:string;refunded:string}|null}|null;history:{id:string;action:string;createdAt:string;actor:{displayName:string}|null;beforeRedacted?:Record<string,unknown>;afterRedacted?:Record<string,unknown>}[]};
 const checklistLabels:Record<Onboarding,string>={AGREEMENT:"Agreement completed",BRAND_ASSETS:"Brand assets received",ACCOUNT_ACCESS:"Account access received",STRATEGY:"Strategy agreed",BILLING:"Billing setup completed"};
 type Contact={id:string;name:string;role:string|null;phone:string|null;email:string|null;isPrimary:boolean};
-type Detail={_count?:{workCycles:number};id:string;businessName:string;businessType:string|null;phone:string|null;email:string|null;location:string|null;notes:string|null;
+type Detail={_count?:{workCycles:number};id:string;businessName:string;businessType:string|null;businessSubtype?:string|null;phone:string|null;email:string|null;location:string|null;notes:string|null;
  contractStartOn:string|null;contractEndOn:string|null;monthlyFee:string|null;profitSharePercent?:string|null;monthlyAdBudget:string|null;status:Status;version:number;
  agreementExpired?:boolean;agreementEndedOn?:string|null;agreementEndReason?:string|null;
  sourceLead:{id?:string;businessName:string;googleMapsUrl?:string|null}|null;contacts:Contact[];websiteUrl?:string|null;instagramUrl?:string|null;facebookUrl?:string|null;onboarding?:Onboarding[];currentAgreementStartOn?:string|null;createdAt?:string};
-type Editing={businessName:string;businessType:string;phone:string;email:string;location:string;notes:string;
+type Editing={businessName:string;businessType:string;businessSubtype:string;phone:string;email:string;location:string;notes:string;
  contractStartOn:string;contractEndOn:string;monthlyFee:string;profitSharePercent:string;feeType:"fixed"|"profit";monthlyAdBudget:string;status:Status;websiteUrl:string;instagramUrl:string;facebookUrl:string};
 const tabs=[["overview","Overview",LayoutDashboard],["cycles","Cycles",CalendarDays],["agreement","Agreement",CalendarDays],["video","Video readiness",Video],["influencer","Influencer Shoot",Users],["ad-budget","Ad Budget Spent",Wallet],["post","Post readiness",Newspaper],["finance","Finance",Wallet],["contacts","Contacts",Users],["files","Files & Assets",FolderOpen],["history","History",History]] as const;
-function formFrom(c:Detail):Editing{return {
- businessName:c.businessName,businessType:c.businessType??"",phone:c.phone??"",email:c.email??"",location:c.location??"",notes:c.notes??"",
+function formFrom(c:Detail):Editing{const industry=normalizeBusinessType(c.businessType,c.businessSubtype??undefined);return {
+ businessName:c.businessName,businessType:industry.businessType??"",businessSubtype:industry.businessSubtype??"",phone:c.phone??"",email:c.email??"",location:c.location??"",notes:c.notes??"",
  contractStartOn:c.contractStartOn?.slice(0,10)??"",contractEndOn:c.contractEndOn?.slice(0,10)??"",
  monthlyFee:c.monthlyFee??"",profitSharePercent:c.profitSharePercent??"",feeType:c.profitSharePercent!=null?"profit":"fixed",monthlyAdBudget:c.monthlyAdBudget??"",status:c.status,websiteUrl:c.websiteUrl??"",instagramUrl:c.instagramUrl??"",facebookUrl:c.facebookUrl??""
 };}
@@ -64,7 +66,7 @@ export default function ClientWorkspacePage(){
  }
  function saveAgreement(e:FormEvent){
   e.preventDefault();if(!client||!form)return;
-  const fields={businessName:form.businessName,businessType:form.businessType,phone:form.phone,email:form.email,location:form.location,notes:form.notes,
+  const fields={businessName:form.businessName,businessType:form.businessType,businessSubtype:form.businessSubtype,phone:form.phone,email:form.email,location:form.location,notes:form.notes,
    contractStartOn:form.contractStartOn,contractEndOn:form.contractEndOn,status:form.status,version:client.version,websiteUrl:form.websiteUrl,instagramUrl:form.instagramUrl,facebookUrl:form.facebookUrl,
    ...(canFinance&&!client.currentAgreementStartOn?{monthlyFee:form.feeType==="fixed"?form.monthlyFee:"",profitSharePercent:form.feeType==="profit"?form.profitSharePercent:null,monthlyAdBudget:form.monthlyAdBudget}:{})};
   void execute(()=>request("/clients/"+id,{method:"PUT",body:fields}),"Client and agreement saved.");
@@ -87,7 +89,7 @@ export default function ClientWorkspacePage(){
   <header className="aw-client-hero">
    <div className="aw-client-hero-top">
     <div><p className="aw-client-kicker">CLIENT WORKSPACE</p><h1>{client.businessName}</h1>
-     <p>{client.businessType||"Business category not recorded"}{client.location?" · "+client.location:""}{client.createdAt?" · Client since "+client.createdAt.slice(0,10):""}</p>
+     <p>{client.businessType||"Business category not recorded"}{client.businessSubtype?" · "+client.businessSubtype:""}{client.location?" · "+client.location:""}{client.createdAt?" · Client since "+client.createdAt.slice(0,10):""}</p>
  <div className="aw-client-shortcuts">{client.phone&&<a className="aw-followup-icon" href={"tel:"+client.phone} aria-label="Call client"><PhoneCall size={16}/></a>}{client.email&&<a className="aw-followup-icon" href={"mailto:"+client.email} aria-label="Email client"><Mail size={16}/></a>}{([[client.websiteUrl,"Website",Globe],[client.instagramUrl,"Instagram",Instagram],[client.facebookUrl,"Facebook",Facebook],[client.sourceLead?.googleMapsUrl,"Map",MapPin]] as const).map(([url,label,Icon])=>url&&<a key={label} className="aw-followup-icon" href={url} target="_blank" rel="noopener noreferrer" aria-label={label}><Icon size={16}/></a>)}</div>
     </div>
     <div className="aw-client-hero-actions"><span className={"aw-client-status aw-client-status-"+(client.agreementExpired?"ended":client.status.toLowerCase())}>{client.agreementExpired?"EXPIRED":client.status}</span>
@@ -145,7 +147,7 @@ export default function ClientWorkspacePage(){
     {canEdit?<form className="aw-client-form" onSubmit={saveAgreement} aria-label="Edit client agreement">
      <div className="aw-client-form-grid">
       <label>Business name<input className="field" required minLength={2} value={form.businessName} onChange={e=>setForm(v=>v?{...v,businessName:e.target.value}:v)}/></label>
-      <label>Business category<input className="field" value={form.businessType} onChange={e=>setForm(v=>v?{...v,businessType:e.target.value}:v)}/></label>
+      <BusinessTypeFields id="client-businessType" label="Business category" value={form.businessType} subtype={form.businessSubtype} onChange={(businessType,businessSubtype)=>setForm(v=>v?{...v,businessType,businessSubtype}:v)}/>
       <label>Phone<input className="field" value={form.phone} onChange={e=>setForm(v=>v?{...v,phone:e.target.value}:v)}/></label>
       <label>Email<input className="field" type="email" value={form.email} onChange={e=>setForm(v=>v?{...v,email:e.target.value}:v)}/></label>
       <label>Location<input className="field" value={form.location} onChange={e=>setForm(v=>v?{...v,location:e.target.value}:v)}/></label>

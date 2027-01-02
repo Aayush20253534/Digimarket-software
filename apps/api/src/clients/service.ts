@@ -2,7 +2,7 @@ import { type PrismaClient, Prisma } from "@digimarket/db";
 import type {
   ClientCreateInput, ClientUpdateInput, ClientListQuery, ClientContactInput, ClientEndAgreementInput, ClientRenewInput, ClientServiceInput,
 } from "@digimarket/contracts";
-import { agencyToday, businessCycle, dateOnlyRange } from "@digimarket/contracts";
+import { agencyToday, businessCycle, dateOnlyRange, businessTypePatch } from "@digimarket/contracts";
 import type { Principal } from "../auth/service";
 import { AuthError, forbidden, invalid } from "../auth/errors";
 import { agreementExpired, expiredAgreementWhere } from "./agreement-status";
@@ -19,7 +19,7 @@ const deny=(a:Principal,permission:string)=>{if(!a.permissions.has(permission))t
 const missing=()=>new AuthError(404,"NOT_FOUND","Client not found");
 const conflict=()=>new AuthError(409,"VERSION_CONFLICT","Client changed; refresh before editing");
 const optional=(value?:string)=>value?.trim()||null;
-const privateFields=["businessName","businessType","phone","email","location","websiteUrl","instagramUrl","facebookUrl","notes"] as const;
+const privateFields=["businessName","businessType","businessSubtype","phone","email","location","websiteUrl","instagramUrl","facebookUrl","notes"] as const;
 
 export class ClientsService {
  constructor(private readonly db:PrismaClient,private readonly today=agencyToday){}
@@ -48,6 +48,7 @@ export class ClientsService {
      ...(clauses.length?{AND:clauses}:{}),
      ...(input.q?{OR:[
        {businessName:{contains:input.q,mode:"insensitive"}},
+       {businessType:{contains:input.q,mode:"insensitive"}},{businessSubtype:{contains:input.q,mode:"insensitive"}},
        {phone:{contains:input.q}},
        {location:{contains:input.q,mode:"insensitive"}},
        {email:{contains:input.q,mode:"insensitive"}},
@@ -55,7 +56,7 @@ export class ClientsService {
    const rows=await this.db.client.findMany({where,take:input.limit+1,
      ...(input.cursor?{cursor:{id:input.cursor},skip:1}:{}),
      orderBy:[{[input.sort??"createdAt"]:input.direction??"desc"} as Prisma.ClientOrderByWithRelationInput,{id:input.direction??"desc"}],
-     select:{id:true,businessName:true,businessType:true,phone:true,email:true,location:true,
+     select:{id:true,businessName:true,businessType:true,businessSubtype:true,phone:true,email:true,location:true,
        status:true,sourceLeadId:true,version:true,createdAt:true,updatedAt:true,
        contractEndOn:true,agreementEndedOn:true,agreementEndReason:true,
        health:true,manager:{select:{id:true,displayName:true}},monthlyFee:true,profitSharePercent:true,monthlyAdBudget:true,sourceLead:{select:{googleMapsUrl:true}},
@@ -216,6 +217,7 @@ export class ClientsService {
    }else if(fields.monthlyFee) data.profitSharePercent=null;
    if(fields.monthlyAdBudget!==undefined)data.monthlyAdBudget=fields.monthlyAdBudget||null;
    const previous=await this.db.client.findUniqueOrThrow({where:{id}});
+   Object.assign(data,businessTypePatch(fields,previous));
    const changed=(value:unknown,old:Prisma.Decimal|null)=>value!==undefined&&(value===null?old!==null:old===null||!old.equals(String(value)));
    if(previous.currentAgreementStartOn&&(changed(data.monthlyFee,previous.monthlyFee)||changed(data.profitSharePercent,previous.profitSharePercent)||changed(data.monthlyAdBudget,previous.monthlyAdBudget)))throw invalid("Use Renew agreement to change renewed commercial terms");
    const requestedStartChange=fields.contractStartOn!==undefined&&fields.contractStartOn!==(previous.contractStartOn?.toISOString().slice(0,10)??"");

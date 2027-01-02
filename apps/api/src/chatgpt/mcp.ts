@@ -59,7 +59,7 @@ export const CHATGPT_TOOLS: ToolDefinition[] = [
       source: field("string", "COLD_CALL, META_LEADS, REFERRAL, GOOGLE_ADS, WHATSAPP_OTHER") }, ["phone"]),
   mutate("update_lead", "Edit allowed contact or business fields with optimistic concurrency",
     { id: uuid, version, businessName: field("string", "Business name"),
-      contactName: field("string", "Contact name"), businessType: field("string", "Business type"),
+      contactName: field("string", "Contact name"), businessType: field("string", "Standard business type"), businessSubtype: field("string", "Optional specific business subtype"),
       location: field("string", "Location") }, ["id", "version"]),
   mutate("update_lead_status", "Change stage. APPROVED triggers normal CRM conversion and needs explicit approval.",
     { id: uuid, version, status: field("string", "Existing stage enum"),
@@ -92,7 +92,7 @@ const meetingInput = span.safeExtend({ cursor: id.optional(),
   limit: z.number().int().min(1).max(100).default(20) });
 const createLeadInput = leadCreateSchema.extend(writeBase.shape);
 const updateLeadInput = leadUpdateSchema.pick({
-  version: true, businessName: true, contactName: true, businessType: true, location: true,
+  version: true, businessName: true, contactName: true, businessType: true, businessSubtype: true, location: true,
 }).extend({ id, ...writeBase.shape });
 const changeStatus = z.strictObject({
   id, version: z.number().int().positive(), status: leadStageSchema,
@@ -254,7 +254,7 @@ export async function callCrmTool(auth: AuthService, grant: GrantIdentity,
         const input = checked(updateLeadInput, args);
         return redactLead(await leads.update(p, input.id, {
           version: input.version, businessName: input.businessName,
-          contactName: input.contactName, businessType: input.businessType, location: input.location,
+          contactName: input.contactName, businessType: input.businessType, businessSubtype: input.businessSubtype, location: input.location,
         }), false);
       }
       case "update_lead_status": {

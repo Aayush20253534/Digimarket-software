@@ -3,8 +3,9 @@
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Download, MapPin, PhoneCall, Plus, RefreshCw, Trash2, Users, Clock3, Check, TrendingUp } from "lucide-react";
 import Link from "next/link";
-import {leadCycles,cycleLabel,type LeadTemperature} from "@digimarket/contracts";
+import {leadCycles,cycleLabel,normalizeBusinessType,type LeadTemperature} from "@digimarket/contracts";
 import { useAuth } from "@/components/auth-provider";
+import { BusinessTypeFields } from "@/components/business-type-picker";
 import { DirectoryModal } from "@/components/directory-modal";
 import { SalesWorkspaceNav } from "@/components/sales-workspace-nav";
 import { ApiError } from "@/lib/api";
@@ -15,7 +16,7 @@ const stages:Stage[]=["PENDING","YET_TO_CALL","CALL_NOT_PICKING","CALL_BUSY","FO
 const stageLabel=(s:Stage)=>s==="DORMANT"?"DORMANT LEADS":s.replaceAll("_"," ");
 const temperatures:LeadTemperature[]=["UNCLASSIFIED","HOT","WARM","COLD"];
 const temperatureLabels:Record<LeadTemperature,string>={UNCLASSIFIED:"Unclassified",HOT:"Hot",WARM:"Warm",COLD:"Cold"};
-type Lead={id:string;businessName:string;contactName:string|null;phone:string|null;businessType:string|null;
+type Lead={id:string;businessName:string;contactName:string|null;phone:string|null;businessType:string|null;businessSubtype?:string|null;
  location:string|null;googleMapsUrl:string|null;websiteUrl:string|null;instagramUrl:string|null;source:string|null;
  status:Stage;temperature?:LeadTemperature;stageNote?:string;createdById:string;nextFollowUpAt:string|null;meetingAt:string|null;
  version:number;createdAt:string;canEdit?:boolean};
@@ -103,7 +104,7 @@ export function LeadRegister({decisionPendingOnly=false}:{decisionPendingOnly?:b
  const latestStageNote=useRef("");
  const activeLeadId=useRef<string|null>(null);
  const [note,setNote]=useState("");
- const [updating,setUpdating]=useState({businessName:"",contactName:"",businessType:"",location:"",googleMapsUrl:""});
+ const [updating,setUpdating]=useState({businessName:"",contactName:"",businessType:"",businessSubtype:"",location:"",googleMapsUrl:""});
  // Persist only display preferences, never lead details or auth credentials.
  useEffect(()=>{
    const userId=session?.identity.userId;
@@ -178,8 +179,9 @@ export function LeadRegister({decisionPendingOnly=false}:{decisionPendingOnly?:b
      let draft:string|null=null;try{draft=window.localStorage.getItem(draftKey(id));}catch{ /* Browser storage may be unavailable. */ }
      latestStageNote.current=draft??detail.stageNote??"";
      setNote("");setStageNote(latestStageNote.current);setNoteSaveState(draft===null?"idle":"saving");
+     const industry=normalizeBusinessType(detail.businessType,detail.businessSubtype??undefined);
      setUpdating({businessName:detail.businessName.startsWith("Lead ")? "":detail.businessName,
-       contactName:detail.contactName??"",businessType:detail.businessType??"",location:detail.location??"",googleMapsUrl:detail.googleMapsUrl??""});
+       contactName:detail.contactName??"",businessType:industry.businessType??"",businessSubtype:industry.businessSubtype??"",location:detail.location??"",googleMapsUrl:detail.googleMapsUrl??""});
    }catch(e){setError(errText(e));}
  };
  useEffect(()=>{
@@ -402,7 +404,7 @@ export function LeadRegister({decisionPendingOnly=false}:{decisionPendingOnly?:b
              <td className="aw-crm-phone-cell">{l.phone?<a href={callHref(l.phone)} className="aw-lead-action" aria-label={"Call "+l.phone}
                title={"Call "+l.phone} onClick={e=>e.stopPropagation()}>
                <PhoneCall size={17} aria-hidden="true"/></a>:<span title="No phone number">—</span>}</td>
-             <td>{l.contactName||"Name pending"}</td><td>{l.businessType||"Not recorded"}</td>
+             <td>{l.contactName||"Name pending"}</td><td><div>{l.businessType||"Not recorded"}</div>{l.businessSubtype&&<div className="text-xs text-slate-400">{l.businessSubtype}</div>}</td>
              <td><time dateTime={l.createdAt} title="Automatically recorded when this lead was created">{fmt(l.createdAt)}</time></td>
              <td className="aw-crm-location-cell">{l.googleMapsUrl?<a href={l.googleMapsUrl} target="_blank" rel="noopener noreferrer"
                className="aw-lead-action" aria-label={"Open Google Maps for "+(l.contactName||l.businessName)}
@@ -454,11 +456,12 @@ export function LeadRegister({decisionPendingOnly=false}:{decisionPendingOnly?:b
              <p className="aw-lead-meeting-scheduled">Meeting scheduled for <strong>{new Date(selected.meetingAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata",dateStyle:"long",timeStyle:"short"})} IST</strong></p>}
            {selected.status==="APPROVED"&&<p className="text-sm">Approved. This phone is now linked to a <Link className="underline" href={selected.linkedClientId?"/app/clients/"+selected.linkedClientId:"/app/clients"}>client record</Link>.</p>}
            {selected.canEdit&&!isAdmin?<form onSubmit={edit} className="space-y-3">
-             {(["contactName","businessName","businessType"] as const).map(k=>
-               <FormField key={k} id={"edit-"+k} label={k==="contactName"?"Contact name":k==="businessName"?"Business name":"Business type"}>
-                 <input id={"edit-"+k} className="field scroll-mt-24" maxLength={k==="businessName"?180:k==="contactName"?160:120}
+             {(["contactName","businessName"] as const).map(k=>
+               <FormField key={k} id={"edit-"+k} label={k==="contactName"?"Contact name":"Business name"}>
+                 <input id={"edit-"+k} className="field scroll-mt-24" maxLength={k==="businessName"?180:160}
                    value={updating[k]} onChange={e=>setUpdating(v=>({...v,[k]:e.target.value}))}/>
                </FormField>)}
+             <BusinessTypeFields id="edit-businessType" value={updating.businessType} subtype={updating.businessSubtype} onChange={(businessType,businessSubtype)=>setUpdating(v=>({...v,businessType,businessSubtype}))}/>
              <section aria-label="Lead location" className="aw-lead-location-section">
                <h3 className="text-sm font-semibold">Location</h3>
                <FormField id="edit-location" label="Address">
