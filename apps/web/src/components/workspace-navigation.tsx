@@ -3,7 +3,7 @@ import Link from "next/link";
 import {useEffect,useState} from "react";
 import type {LucideIcon} from "lucide-react";
 import {
- BriefcaseBusiness,CalendarDays,CalendarClock,ChartNoAxesCombined,ChevronDown,
+ BriefcaseBusiness,CalendarDays,CalendarClock,ChartNoAxesCombined,ChevronDown,Hourglass,
  FileStack,
  Settings2,Users,Wallet
 } from "lucide-react";
@@ -17,6 +17,7 @@ const sections:readonly NavGroup[]=[
   {label:"Leads CRM",href:"/app/leads",icon:BriefcaseBusiness,permits:["leads.read"]},
   {label:"Follow-ups",href:"/app/follow-ups",icon:CalendarClock,permits:["leads.read"]},
   {label:"Meetings",href:"/app/meetings",icon:CalendarDays,permits:["leads.read"]},
+  {label:"Decision Pending",href:"/app/decision-pending",icon:Hourglass,permits:["leads.read"]},
   {label:"Clients",href:"/app/clients",icon:Users,permits:["clients.read"]},
   // Temporarily hidden from the page list. Route and API remain available.
   // {label:"AI Review Cards",href:"/app/ai-review-cards",icon:QrCode,permits:["clients.read"]}

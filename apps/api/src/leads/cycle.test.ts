@@ -56,3 +56,11 @@ it("filters temperature across the selected acquisition cycle and pages",async()
  await service.list(actor,{limit:10,cycle:"2026-10",temperature:"UNCLASSIFIED",stage:"FOLLOW_UP"});
  expect(lead.findMany).toHaveBeenCalledWith(expect.objectContaining({where:{organizationId:actor.organizationId,deletedAt:null,createdAt:range,temperature:"UNCLASSIFIED",status:"FOLLOW_UP"}}));
 });
+
+it("lists and counts currently decision-pending leads without an acquisition date restriction",async()=>{
+ const {service,lead}=fixture();
+ await service.list(actor,{limit:10,stage:"DECISION_PENDING"});
+ const where={organizationId:actor.organizationId,deletedAt:null,status:"DECISION_PENDING"};
+ expect(lead.findMany).toHaveBeenCalledWith(expect.objectContaining({where}));
+ expect(lead.count).toHaveBeenCalledWith({where});
+});
