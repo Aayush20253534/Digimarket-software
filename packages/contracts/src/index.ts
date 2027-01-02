@@ -105,7 +105,7 @@ export const financeBreakdownQuerySchema=z.strictObject({
 export type FinanceBreakdownQuery=z.infer<typeof financeBreakdownQuerySchema>;
 
 // A phone number is all that is required to create a prospect.
-export const leadStageSchema = z.enum(["PENDING","YET_TO_CALL","CALL_NOT_PICKING","CALL_BUSY","FOLLOW_UP","MEETING_PROCESS","DECISION_PENDING","AGREEMENT_PENDING","APPROVED","REJECTED","EXPIRED","DORMANT"]);
+export const leadStageSchema = z.enum(["PENDING","YET_TO_CALL","AWAITING_REPLY","CALL_NOT_PICKING","CALL_BUSY","FOLLOW_UP","MEETING_PROCESS","DECISION_PENDING","AGREEMENT_PENDING","APPROVED","REJECTED","EXPIRED","DORMANT"]);
 export const leadTemperatureSchema = z.enum(["UNCLASSIFIED","HOT","WARM","COLD"]);
 export type LeadTemperature = z.infer<typeof leadTemperatureSchema>;
 export const followUpListQuerySchema=z.strictObject({
@@ -157,7 +157,7 @@ export type MeetingDiscoverySave=z.infer<typeof meetingDiscoverySaveSchema>;
 export const meetingConflictQuerySchema=z.strictObject({id:z.uuid(),on:z.iso.date(),time:z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/),duration:z.coerce.number().int().min(15).max(480)});
 export type MeetingListQuery=z.infer<typeof meetingListQuerySchema>;
 export type MeetingConflictQuery=z.infer<typeof meetingConflictQuerySchema>;
-export const leadSourceSchema = z.enum(["COLD_CALL","META_LEADS","REFERRAL","GOOGLE_ADS","WHATSAPP_OTHER"]);
+export const leadSourceSchema = z.enum(["COLD_CALL","COLD_MESSAGE","META_LEADS","REFERRAL","GOOGLE_ADS","WHATSAPP_OTHER"]);
 export const leadCreateSchema = z.strictObject({
  phone:z.string().trim().min(7).max(40),
  source:leadSourceSchema.optional(),

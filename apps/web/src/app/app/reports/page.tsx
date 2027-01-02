@@ -43,7 +43,7 @@ export default function ReportsPage(){
  if(!can)return <Notice kind="error">Business reporting permission required.</Notice>;
  const query="?"+new URLSearchParams(period);
  const kpis=[{label:"Agency income",get:(r:Report|null)=>cash(r,"INCOME"),format:money,href:"/app/reports/income",compare:true},{label:"Agency expenses",get:(r:Report|null)=>cash(r,"EXPENSE"),format:money,href:"/app/reports/expenses",compare:true},{label:"Net cash flow",get:net,format:money,href:null,compare:true},{label:"Active clients",get:(r:Report|null)=>val(r,"clients","active"),format:count,href:"/app/clients",compare:false},{label:"New leads",get:(r:Report|null)=>val(r,"leads","created"),format:count,href:"/app/reports/leads",compare:true},{label:"Lead conversion rate",get:(r:Report|null)=>val(r,"leads","conversionRatePercent"),format:(n:number)=>count(n)+"%",href:"/app/reports/leads",compare:true}];
- const pipeline=[["Pending","pending"],["Follow-up","followUp"],["Meeting","meetingProcess"],["Decision","decisionPending"],["Agreement","agreementPending"],["Dormant Leads","dormant"],["Approved","approved"]];
+ const pipeline=[["Pending","pending"],["Awaiting reply","awaitingReply"],["Follow-up","followUp"],["Meeting","meetingProcess"],["Decision","decisionPending"],["Agreement","agreementPending"],["Dormant Leads","dormant"],["Approved","approved"]];
  const attention=[["Overdue follow-ups","leads","overdueFollowUps"],["Decisions pending","leads","decisionPending"],["Agreements pending","leads","agreementPending"],["Content in review","content","pendingReview"]];
  const trend=report?.cashTrend??[],max=Math.max(1,...trend.flatMap(x=>[Number(x.income),Number(x.expense)]));
  return <div className="rp-page space-y-5" data-aw-module="reports">

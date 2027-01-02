@@ -410,4 +410,13 @@ try{
  await assert.rejects(()=>crm.update(foreign,moved.id,{version:moved.version,followUpOn:"2026-11-29"}),fail(404));
  await crm.update(founder,moved.id,{version:moved.version,status:"DECISION_PENDING"});
  assert.equal((await crm.scheduledFollowUps(founder,{limit:20,q:"Priority followup"})).total,4);
+ // Outreach type and stage persist in the migrated PostgreSQL schema.
+ const coldMessage=await crm.create(founder,{phone:"919812340507",source:"COLD_MESSAGE"});
+ assert.equal(coldMessage.source,"COLD_MESSAGE");
+ assert.equal(coldMessage.status,"AWAITING_REPLY");
+ assert.equal((await crm.list(founder,{source:"COLD_MESSAGE",stage:"AWAITING_REPLY",limit:30})).items[0]?.id,coldMessage.id);
+ assert.equal((await crm.metrics(founder)).awaitingReply,1);
+ const followReply=await crm.update(founder,coldMessage.id,{version:coldMessage.version,status:"PENDING"});
+ assert.equal(followReply.source,"COLD_MESSAGE");
+ assert.equal((await crm.metrics(founder)).awaitingReply,0);
 }finally{await db.$disconnect();}

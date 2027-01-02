@@ -19,6 +19,8 @@ describe("lead acquisition cycle scope",()=>{
   const result=await service.metrics(actor,"2026-10");
   expect(result.conversionRatePercent).toBe(50);
   expect(result.dormant).toBe(2);
+  expect(result.awaitingReply).toBe(2);
+  expect(lead.count).toHaveBeenCalledWith({where:{...scope,status:"AWAITING_REPLY"}});
   expect(lead.count).toHaveBeenCalledWith({where:{...scope,status:"DORMANT"}});
   expect(lead.count).toHaveBeenCalledWith({where:{...scope,status:"APPROVED"}});
   expect(lead.count).toHaveBeenCalledWith({where:{...scope,status:"CALL_BUSY"}});

@@ -58,7 +58,7 @@ export class LeadsService {
    if(!r)throw missing();
    return r;
  }
- private async addIn(tx:Tx,a:Principal,input:LeadCreateInput,importKey?:string){
+ private async addIn(tx:Tx,a:Principal,input:LeadCreateInput,importKey?:string,initialStatus?:"PENDING"|"AWAITING_REPLY"){
    const normalizedPhone=phone(input.phone);
    // Both manual and webhook paths use the same transaction lock to prevent
    // duplicate leads when two messages or form submissions arrive concurrently.
@@ -71,6 +71,7 @@ export class LeadsService {
      phone:input.phone.trim(),normalizedPhone,
      createdById:a.userId,importKey:importKey??null,
      source:input.source??"COLD_CALL",
+     status:initialStatus??(input.source==="COLD_MESSAGE"?"AWAITING_REPLY":"PENDING"),
    }});
    await tx.leadActivity.create({data:{leadId:r.id,actorId:a.userId,kind:"CREATED"}});
    await this.flagDuplicates(tx,a.organizationId,r.id,r.normalizedPhone,r.normalizedBusinessName);
@@ -94,7 +95,7 @@ export class LeadsService {
  async metrics(a:Principal,cycle?:string){
    deny(a,"leads.read");
    const where={organizationId:a.organizationId,deletedAt:null,...(cycle?{createdAt:leadCycleTimestampRange(cycle)}:{})};
-   const [total,pending,yetToCall,meetingProcess,decisionPending,agreementPending,followUp,approved,rejected,converted,callNotPicking,callBusy,expired,dormant]=await Promise.all([
+   const [total,pending,yetToCall,meetingProcess,decisionPending,agreementPending,followUp,approved,rejected,converted,callNotPicking,callBusy,expired,dormant,awaitingReply]=await Promise.all([
      this.db.lead.count({where}),
      this.db.lead.count({where:{...where,status:"PENDING"}}),
      this.db.lead.count({where:{...where,status:"YET_TO_CALL"}}),
@@ -110,8 +111,9 @@ export class LeadsService {
      this.db.lead.count({where:{...where,status:"CALL_BUSY"}}),
      this.db.lead.count({where:{...where,status:"EXPIRED"}}),
      this.db.lead.count({where:{...where,status:"DORMANT"}}),
+     this.db.lead.count({where:{...where,status:"AWAITING_REPLY"}}),
    ]);
-   return {total,pending,yetToCall,meetingProcess,decisionPending,agreementPending,followUp,approved,rejected,converted,callNotPicking,callBusy,expired,dormant,
+   return {total,pending,yetToCall,meetingProcess,decisionPending,agreementPending,followUp,approved,rejected,converted,callNotPicking,callBusy,expired,dormant,awaitingReply,
      conversionRatePercent:total?Math.round(converted/total*10000)/100:0};
  }
  async delete(a:Principal,id:string,version:number){
@@ -213,12 +215,15 @@ export class LeadsService {
    for(const variant of phoneVariants(normalized))await tx.$queryRaw`SELECT 1 AS acquired FROM (SELECT pg_advisory_xact_lock(hashtextextended(${organizationId+":"+variant},0))) AS lock_row`;
  }
  private intakeLeadSource(source:string,evidence:string|null):NonNullable<LeadCreateInput["source"]>{
-   return source==="META_VERIFIED"||source==="META_PROBABLE"?"META_LEADS":source==="GOOGLE_PROBABLE"?"GOOGLE_ADS":source==="OTHER_UNKNOWN"&&evidence==="Outbound WhatsApp message (source unknown)"?"COLD_CALL":"WHATSAPP_OTHER";
+   return source==="META_VERIFIED"||source==="META_PROBABLE"?"META_LEADS":source==="GOOGLE_PROBABLE"?"GOOGLE_ADS":source==="OTHER_UNKNOWN"&&evidence==="Outbound WhatsApp message (source unknown)"?"COLD_MESSAGE":"WHATSAPP_OTHER";
  }
- private async acceptIntake(tx:Tx,actor:Principal,row:{id:string;normalizedPhone:string;source:string;adId:string|null;evidence:string|null},source?:NonNullable<LeadCreateInput["source"]>){
+ private async acceptIntake(tx:Tx,actor:Principal,row:{id:string;normalizedPhone:string;source:string;adId:string|null;evidence:string|null;firstSeenAt:Date;lastSeenAt:Date},source?:NonNullable<LeadCreateInput["source"]>){
    const known=await this.findKnownWhatsApp(tx,actor.organizationId,row.normalizedPhone);
    if(known.known)return tx.whatsAppIntake.update({where:{id:row.id},data:{resolution:"EXISTING",leadId:known.leadId,version:{increment:1}}});
-   const lead=await this.addIn(tx,actor,{phone:"+"+row.normalizedPhone,source:source??this.intakeLeadSource(row.source,row.evidence)});
+   const selectedSource=source??this.intakeLeadSource(row.source,row.evidence);
+   // An inbound reply recorded before review means the prospect is no longer waiting for its first reply.
+   const initialStatus=selectedSource==="COLD_MESSAGE"&&row.evidence==="Outbound WhatsApp message (source unknown)"&&row.lastSeenAt>row.firstSeenAt?"PENDING":undefined;
+   const lead=await this.addIn(tx,actor,{phone:"+"+row.normalizedPhone,source:selectedSource},undefined,initialStatus);
    await tx.leadActivity.create({data:{leadId:lead.id,actorId:actor.userId,kind:"DETAILS_UPDATED",metadata:{whatsappIntakeId:row.id,sourceEvidence:row.source,providerAdId:row.adId,evidence:row.evidence}}});
    return tx.whatsAppIntake.update({where:{id:row.id},data:{resolution:"ACCEPTED",leadId:lead.id,version:{increment:1}}});
  }

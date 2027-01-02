@@ -12,7 +12,7 @@ type OverviewReport = {
  from:string;to:string;asOf:string;
  sections:{
   leads?:{created:number;converted:number;approved:number;pending:number;meetingProcess:number;
-   decisionPending:number;agreementPending:number;dormant?:number;followUp:number;conversionRatePercent:number};
+   awaitingReply?:number;decisionPending:number;agreementPending:number;dormant?:number;followUp:number;conversionRatePercent:number};
   clients?:{active:number};
   tasks?:{open:number;overdue:number;completed:number};
   cashLedger?:{currency:string;posted:{kind:string;amount:string}[]};
@@ -54,6 +54,7 @@ export function AWBusinessInsights(){
    {name:"Pending",count:lead.pending},
    {name:"Follow-up",count:lead.followUp},
    {name:"Meeting process",count:lead.meetingProcess},
+   {name:"Awaiting reply",count:lead.awaitingReply??0},
    {name:"Decision pending",count:lead.decisionPending},
    {name:"Agreement pending",count:lead.agreementPending},
    {name:"Dormant Leads",count:lead.dormant??0},

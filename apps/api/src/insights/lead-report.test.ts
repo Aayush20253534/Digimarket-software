@@ -73,6 +73,18 @@ describe("Lead Analytics",()=>{
   expect(result.page).toBe(2);
   expect(result.hasMore).toBe(false);
  });
+ it("keeps cold messages distinct from calls and counts awaiting replies",async()=>{
+  const {subject,findMany}=service();
+  findMany.mockResolvedValue([{...rows[0],source:"COLD_MESSAGE",status:"AWAITING_REPLY",convertedClient:null}]);
+  const a=actor(["reports.business.read","leads.read"]);
+  const q={...query,source:"COLD_MESSAGE" as const,stage:"AWAITING_REPLY"};
+  const result=await subject.report(a,q);
+  expect(result.summary.coldMessage).toBe(1);
+  expect(result.summary.cold).toBe(0);
+  expect(result.summary.awaitingReply).toBe(1);
+  expect(result.items[0].source).toBe("COLD_MESSAGE");
+  expect(findMany).toHaveBeenCalledWith(expect.objectContaining({where:expect.objectContaining({AND:[{OR:[{source:"COLD_MESSAGE"}]}],status:"AWAITING_REPLY"})}));
+ });
  it("reports and exports Referral separately with exact source filtering",async()=>{
    const {subject,findMany}=service();
    findMany.mockResolvedValue([{...rows[0],source:"REFERRAL"}]);

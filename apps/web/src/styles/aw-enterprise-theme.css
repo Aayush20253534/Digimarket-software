@@ -720,6 +720,9 @@ html[data-aw-theme] ::-webkit-scrollbar-corner {background:var(--mono-scroll-tra
   background:var(--stage-success-bg)!important;color:var(--stage-success-fg)!important;
   border:1px solid var(--stage-success-border)!important;
 }
+.aw-workspace [data-aw-module="leads"] .aw-status-awaiting-reply {
+  background:#143943!important;color:#a5f3fc!important;border:1px solid #30606a!important;
+}
 .aw-workspace [data-aw-module="leads"] .aw-status-meeting {
   background:var(--stage-info-bg)!important;color:var(--stage-info-fg)!important;
   border:1px solid var(--stage-info-border)!important;

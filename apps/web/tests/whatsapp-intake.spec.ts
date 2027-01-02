@@ -25,21 +25,21 @@ test("classifies WhatsApp intake separately from CRM and offers review on mobile
  await page.getByLabel("Intake resolution").selectOption("");
  await expect(page.getByText("Looking for a job vacancy")).toHaveCount(0);
  await expect(page.getByLabel("Intake resolution").locator("option[value=DISMISSED]")).toHaveCount(0);
- // Team-initiated conversation is review-only and defaults to Cold Call.
+ // Team-initiated conversation is review-only and defaults to Cold Message.
  rows.push({...rows[1],id:"00000000-0000-4000-8000-000000000007",normalizedPhone:"919000000007",source:"OTHER_UNKNOWN",intent:"REVIEW",resolution:"PENDING",reason:"Business-initiated WhatsApp conversation; confirm lead manually",preview:"",evidence:"Outbound WhatsApp message (source unknown)",leadId:null,triageState:"HANDOFF"});
  await page.getByLabel("Intake resolution").selectOption("PENDING");
- await expect(page.getByText("Cold Call · outbound",{exact:true})).toBeVisible();
- await expect(page.getByLabel("CRM source for 919000000007")).toHaveValue("COLD_CALL");
+ await expect(page.getByText("Cold Message · outbound",{exact:true})).toBeVisible();
+ await expect(page.getByLabel("CRM source for 919000000007")).toHaveValue("COLD_MESSAGE");
  await page.getByLabel("CRM source for 919000000007").scrollIntoViewIfNeeded();
  await page.screenshot({path:"test-results/whatsapp-outbound-mobile.png"});
  await page.setViewportSize({width:1366,height:768});
  await page.goto("/app/leads/whatsapp");
- await expect(page.getByText("Cold Call · outbound",{exact:true})).toBeVisible();
- await expect(page.getByLabel("CRM source for 919000000007")).toHaveValue("COLD_CALL");
+ await expect(page.getByText("Cold Message · outbound",{exact:true})).toBeVisible();
+ await expect(page.getByLabel("CRM source for 919000000007")).toHaveValue("COLD_MESSAGE");
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBeTruthy();
  await page.screenshot({path:"test-results/whatsapp-outbound-desktop.png"});
  await page.getByRole("button",{name:"Add to CRM"}).click();
- await expect(page.getByText("Cold Call · outbound",{exact:true})).toHaveCount(0);
+ await expect(page.getByText("Cold Message · outbound",{exact:true})).toHaveCount(0);
  // Simulate a new remote conversation then its auto-import; refresh on focus
  // should never leave the accepted card in the Unreviewed filter.
  rows.push({...rows[1],id:"00000000-0000-4000-8000-000000000005",normalizedPhone:"919000000005",source:"OTHER_UNKNOWN",resolution:"PENDING",preview:"New inbound hello",leadId:null});

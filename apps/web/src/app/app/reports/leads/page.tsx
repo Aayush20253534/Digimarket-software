@@ -16,7 +16,7 @@ type Source={name:string;total:number;approved:number;converted:number;approvalR
 type ResponseData={
  from:string;to:string;asOf:string;
  summary:{total:number;approved:number;converted:number;approvalRate:number;conversionRate:number;
- meta:number;cold:number;referral:number;googleAds?:number;meetings:number;decisionPending:number;agreementPending:number;dormant?:number;
+ meta:number;cold:number;coldMessage?:number;awaitingReply?:number;referral:number;googleAds?:number;meetings:number;decisionPending:number;agreementPending:number;dormant?:number;
  rejected:number;overdue:number;averageApprovalDays:number|null;approvalTimingSample:number};
  trends:{daily:Count[];weekly:Count[];monthly:Count[]};
  sources:Source[];stages:Count[];funnel:Count[];categories:Count[];locations:Count[];
@@ -27,7 +27,7 @@ type ResponseData={
 type Options={categories:string[];locations:string[]};
 const startMonth=()=>reportingPreset("current").from;
 const count=(n:number)=>n.toLocaleString("en-IN");
-const label=(v:string)=>v==="META_LEADS"?"Meta Leads":v==="COLD_CALL"?"Cold Call":
+const label=(v:string)=>v==="META_LEADS"?"Meta Leads":v==="COLD_CALL"?"Cold Call":v==="COLD_MESSAGE"?"Cold Message":v==="AWAITING_REPLY"?"Awaiting Reply":
  v==="REFERRAL"?"Referral":v==="GOOGLE_ADS"?"Google Ads":v==="DORMANT"?"Dormant Leads":v==="OTHER"?"Other":v.replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase());
 const date=(value:string|null)=>value?new Date(value).toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"}):"Not set";
 const pct=(n:number)=>n.toLocaleString("en-IN",{maximumFractionDigits:2})+"%";
@@ -144,7 +144,7 @@ export default function LeadBreakdownPage(){
  const back="/app/reports?"+new URLSearchParams({from,to});
  const statCards=report?[
   ["Total leads",report.summary.total,"Selected cohort"],["Meta leads",report.summary.meta,"Meta and WhatsApp"],
-  ["Cold call leads",report.summary.cold,"Manual outreach"],["Referral leads",report.summary.referral,"Referred prospects"],["Google Ads leads",report.summary.googleAds??0,"Recorded acquisition source"],
+  ["Cold call leads",report.summary.cold,"Manual outreach"],["Cold message leads",report.summary.coldMessage??0,"Message outreach"],["Awaiting reply",report.summary.awaitingReply??0,"Current stage"],["Referral leads",report.summary.referral,"Referred prospects"],["Google Ads leads",report.summary.googleAds??0,"Recorded acquisition source"],
    ["Meetings reached",report.summary.meetings,"Recorded meeting stage"],
   ["Decision pending",report.summary.decisionPending,"Current stage"],["Agreement pending",report.summary.agreementPending,"Current stage"],
   ["Approved",report.summary.approved,"Current approved stage"],["Client converted",report.summary.converted,"Approved with linked client"],
@@ -166,10 +166,10 @@ export default function LeadBreakdownPage(){
     <button type="button" className="aw-lead-reset" onClick={clear}>Clear filters</button></div>
    <div className="aw-lead-filter-grid">
     <label>Source<select aria-label="Lead source filter" value={source} onChange={e=>{setSource(e.target.value);setPage(1);}}>
-     <option value="">All sources</option><option value="META_LEADS">Meta Leads</option><option value="COLD_CALL">Cold Calls</option><option value="REFERRAL">Referral</option><option value="GOOGLE_ADS">Google Ads</option><option value="OTHER">Other</option>
+     <option value="">All sources</option><option value="META_LEADS">Meta Leads</option><option value="COLD_CALL">Cold Calls</option><option value="COLD_MESSAGE">Cold Messages</option><option value="REFERRAL">Referral</option><option value="GOOGLE_ADS">Google Ads</option><option value="OTHER">Other</option>
     </select></label>
     <label>Status<select aria-label="Lead stage filter" value={stage} onChange={e=>{setStage(e.target.value);setPage(1);}}>
-     <option value="">All statuses</option>{["PENDING","YET_TO_CALL","CALL_NOT_PICKING","CALL_BUSY","FOLLOW_UP","MEETING_PROCESS","DECISION_PENDING","AGREEMENT_PENDING","APPROVED","REJECTED","EXPIRED","DORMANT","NEW","CONTACTED","QUALIFIED","PROPOSAL","WON","LOST"].map(v=><option key={v} value={v}>{label(v)}</option>)}
+     <option value="">All statuses</option>{["PENDING","YET_TO_CALL","AWAITING_REPLY","CALL_NOT_PICKING","CALL_BUSY","FOLLOW_UP","MEETING_PROCESS","DECISION_PENDING","AGREEMENT_PENDING","APPROVED","REJECTED","EXPIRED","DORMANT","NEW","CONTACTED","QUALIFIED","PROPOSAL","WON","LOST"].map(v=><option key={v} value={v}>{label(v)}</option>)}
     </select></label>
     <label>Business category<select aria-label="Lead business category filter" value={category} onChange={e=>{setCategory(e.target.value);setPage(1);}}>
      <option value="">All business types</option>{options?.categories.map(v=><option key={v}>{v}</option>)}

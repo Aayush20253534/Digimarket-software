@@ -12,7 +12,7 @@ function fixture(){
  const tx={
   $queryRaw:vi.fn().mockResolvedValue([]),
   user:{findFirst:vi.fn().mockResolvedValue({id:user})},
-  lead:{findFirst:vi.fn(async(args:unknown)=>{void args;return null as {id:string}|null;}),create:vi.fn(async({data}:{data:Record<string,unknown>})=>({...data,id:"lead-1",status:"PENDING"})),findMany:vi.fn().mockResolvedValue([]),updateMany:vi.fn().mockResolvedValue({count:1})},
+  lead:{findFirst:vi.fn(async(args:unknown)=>{void args;return null as {id:string}|null;}),create:vi.fn(async({data}:{data:Record<string,unknown>})=>({status:"PENDING",...data,id:"lead-1"})),findMany:vi.fn().mockResolvedValue([]),updateMany:vi.fn().mockResolvedValue({count:1})},
   leadActivity:{create:vi.fn().mockResolvedValue({})},auditLog:{create:vi.fn().mockResolvedValue({})},leadDuplicateCandidate:{createMany:vi.fn()},
   whatsAppIntakeReceipt:{findUnique:vi.fn(async({where}:{where:{organizationId_eventHash:{eventHash:string}}})=>receipts.has(where.organizationId_eventHash.eventHash)?{}:null),createMany:vi.fn(async({data}:{data:{eventHash:string}[]})=>{if(receipts.has(data[0].eventHash))return {count:0};receipts.add(data[0].eventHash);return {count:1};})},
   whatsAppIntake:{findUnique:vi.fn(async()=>row),findFirst:vi.fn(async()=>row),create:vi.fn(async({data}:{data:Record<string,unknown>})=>row={id:rowId,version:1,triageState:"NONE",triageTurns:0,triageLanguage:"EN",triageTextHash:null,triageEventHash:null,triageHandledHash:null,...data}),update:vi.fn(async({data}:{data:Record<string,unknown>})=>{const {version,...changes}=data;void version;row={...row,...changes,version:Number(row?.version??1)+1};return row;}),findMany:vi.fn().mockResolvedValue([]),count:vi.fn().mockResolvedValue(0),groupBy:vi.fn().mockResolvedValue([])}
@@ -102,6 +102,18 @@ describe("Meta automatic intake and resolution hygiene",()=>{
 });
 
 describe("Business-initiated conversations",()=>{
+ it("puts a manually approved outbound message without a reply in Awaiting Reply",async()=>{
+  const f=fixture();
+  await f.service.ingestClassifiedWhatsApp(org,user,msg("out","Offer",{outbound:true}));
+  await f.service.reviewWhatsAppIntake(actor,{id:rowId,version:Number(f.row()?.version),action:"accept"});
+  expect(f.tx.lead.create.mock.calls[0][0].data).toMatchObject({source:"COLD_MESSAGE",status:"AWAITING_REPLY"});
+  expect(f.row()).toMatchObject({resolution:"ACCEPTED"});
+ });
+ it("allows manual cold message entries without affecting Cold Call",async()=>{
+  const f=fixture();
+  await f.service.create(actor,{phone:"919876543210",source:"COLD_MESSAGE"});
+  expect(f.tx.lead.create.mock.calls[0][0].data).toMatchObject({source:"COLD_MESSAGE",status:"AWAITING_REPLY"});
+ });
  it("creates an unknown manual-review row without classifying company copy or creating a CRM lead",async()=>{
   vi.stubEnv("WHATSAPP_TRIAGE_ENABLED","true");vi.stubEnv("VGRAPLE_TRIAGE_SECRET","s".repeat(40));vi.stubEnv("GROQ_API_KEY","fake-test-secret");
   const f=fixture();const outbound=msg("out","Hi, I saw AmplifyWorld on Facebook/Instagram. I'd like a growth review.",{outbound:true,triageEligible:true});
@@ -118,7 +130,7 @@ describe("Business-initiated conversations",()=>{
   expect(f.row()).toMatchObject({resolution:"PENDING",triageState:"HANDOFF"});
   expect(f.tx.lead.create).not.toHaveBeenCalled();
   await f.service.reviewWhatsAppIntake(actor,{id:rowId,version:Number(f.row()?.version),action:"accept"});
-  expect(f.tx.lead.create.mock.calls[0][0].data.source).toBe("COLD_CALL");
+  expect(f.tx.lead.create.mock.calls[0][0].data).toMatchObject({source:"COLD_MESSAGE",status:"PENDING"});
  });
  it("ignores team/automation replies to previously received, dismissed, accepted or known contacts",async()=>{
   const f=fixture();await f.service.ingestClassifiedWhatsApp(org,user,msg("in","Hello"));

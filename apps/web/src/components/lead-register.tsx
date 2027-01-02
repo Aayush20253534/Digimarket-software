@@ -11,8 +11,8 @@ import { SalesWorkspaceNav } from "@/components/sales-workspace-nav";
 import { ApiError } from "@/lib/api";
 import { Card, FormField, Notice, PageHeader, Spinner, StatusBadge } from "@/components/ui";
 
-type Stage="PENDING"|"YET_TO_CALL"|"CALL_NOT_PICKING"|"CALL_BUSY"|"FOLLOW_UP"|"MEETING_PROCESS"|"DECISION_PENDING"|"AGREEMENT_PENDING"|"APPROVED"|"REJECTED"|"EXPIRED"|"DORMANT";
-const stages:Stage[]=["PENDING","YET_TO_CALL","CALL_NOT_PICKING","CALL_BUSY","FOLLOW_UP","MEETING_PROCESS","DECISION_PENDING","AGREEMENT_PENDING","APPROVED","REJECTED","EXPIRED","DORMANT"];
+type Stage="PENDING"|"YET_TO_CALL"|"AWAITING_REPLY"|"CALL_NOT_PICKING"|"CALL_BUSY"|"FOLLOW_UP"|"MEETING_PROCESS"|"DECISION_PENDING"|"AGREEMENT_PENDING"|"APPROVED"|"REJECTED"|"EXPIRED"|"DORMANT";
+const stages:Stage[]=["PENDING","YET_TO_CALL","AWAITING_REPLY","CALL_NOT_PICKING","CALL_BUSY","FOLLOW_UP","MEETING_PROCESS","DECISION_PENDING","AGREEMENT_PENDING","APPROVED","REJECTED","EXPIRED","DORMANT"];
 const stageLabel=(s:Stage)=>s==="DORMANT"?"DORMANT LEADS":s.replaceAll("_"," ");
 const temperatures:LeadTemperature[]=["UNCLASSIFIED","HOT","WARM","COLD"];
 const temperatureLabels:Record<LeadTemperature,string>={UNCLASSIFIED:"Unclassified",HOT:"Hot",WARM:"Warm",COLD:"Cold"};
@@ -23,11 +23,11 @@ type Lead={id:string;businessName:string;contactName:string|null;phone:string|nu
 type Activity={id:string;kind:string;note:string|null;createdAt:string;actor:{displayName:string}};
 type Detail=Lead&{activities:Activity[];canEdit:boolean;canExpire?:boolean;linkedClientId?:string|null};
 type Page={items:Lead[];nextCursor:string|null;total:number};
-type Metrics={expired?:number;dormant?:number;callNotPicking:number;callBusy:number;total:number;pending:number;yetToCall:number;meetingProcess:number;decisionPending:number;agreementPending:number;followUp:number;approved:number;rejected:number;converted:number;conversionRatePercent:number};
+type Metrics={awaitingReply?:number;expired?:number;dormant?:number;callNotPicking:number;callBusy:number;total:number;pending:number;yetToCall:number;meetingProcess:number;decisionPending:number;agreementPending:number;followUp:number;approved:number;rejected:number;converted:number;conversionRatePercent:number};
 type LeadOverviewAnalytics={trends:{daily:{name:string;count:number}[]};sources:{name:string;total:number}[]};
-type LeadSource="COLD_CALL"|"META_LEADS"|"REFERRAL"|"GOOGLE_ADS"|"WHATSAPP_OTHER";
-const leadSources:{value:LeadSource;label:string}[]=[{value:"COLD_CALL",label:"Cold Call"},{value:"META_LEADS",label:"Meta Leads"},{value:"REFERRAL",label:"Referral"},{value:"GOOGLE_ADS",label:"Google Ads"},{value:"WHATSAPP_OTHER",label:"Other WhatsApp"}];
-const sourceLabel=(value:string|null)=>value==="META_LEADS"||value==="WHATSAPP"?"Meta Leads":value==="COLD_CALL"||!value?"Cold Call":value==="REFERRAL"?"Referral":value==="GOOGLE_ADS"?"Google Ads":value==="WHATSAPP_OTHER"?"Other WhatsApp":value;
+type LeadSource="COLD_CALL"|"COLD_MESSAGE"|"META_LEADS"|"REFERRAL"|"GOOGLE_ADS"|"WHATSAPP_OTHER";
+const leadSources:{value:LeadSource;label:string}[]=[{value:"COLD_CALL",label:"Cold Call"},{value:"COLD_MESSAGE",label:"Cold Message"},{value:"META_LEADS",label:"Meta Leads"},{value:"REFERRAL",label:"Referral"},{value:"GOOGLE_ADS",label:"Google Ads"},{value:"WHATSAPP_OTHER",label:"Other WhatsApp"}];
+const sourceLabel=(value:string|null)=>value==="META_LEADS"||value==="WHATSAPP"?"Meta Leads":value==="COLD_CALL"||!value?"Cold Call":value==="COLD_MESSAGE"?"Cold Message":value==="REFERRAL"?"Referral":value==="GOOGLE_ADS"?"Google Ads":value==="WHATSAPP_OTHER"?"Other WhatsApp":value;
 const draftKey=(id:string)=>"amplifyworld:lead-stage-note:"+id;
 const callHref=(value:string)=>"tel:"+(value.trim().startsWith("+")?"+":"")+value.replace(/\D/g,"");
 type NewLead={phone:string;source:LeadSource};
@@ -117,7 +117,7 @@ export function LeadRegister({decisionPendingOnly=false}:{decisionPendingOnly?:b
        if(value&&typeof value==="object"){
          const pref=value as Record<string,unknown>;
          if(!decisionPendingOnly&&(pref.stage===""||stages.includes(pref.stage as Stage)))setStage(pref.stage as string);
-         if(pref.sourceFilter===""||pref.sourceFilter==="COLD_CALL"||pref.sourceFilter==="META_LEADS"||pref.sourceFilter==="REFERRAL"||pref.sourceFilter==="GOOGLE_ADS"||pref.sourceFilter==="WHATSAPP_OTHER")
+         if(pref.sourceFilter===""||pref.sourceFilter==="COLD_CALL"||pref.sourceFilter==="COLD_MESSAGE"||pref.sourceFilter==="META_LEADS"||pref.sourceFilter==="REFERRAL"||pref.sourceFilter==="GOOGLE_ADS"||pref.sourceFilter==="WHATSAPP_OTHER")
            setSourceFilter(pref.sourceFilter as ""|LeadSource);
          setTemperatureFilter(temperatures.includes(pref.temperatureFilter as LeadTemperature)?pref.temperatureFilter as LeadTemperature:"");
          if(typeof pref.search==="string")setSearch(pref.search.slice(0,100));
@@ -175,7 +175,7 @@ export function LeadRegister({decisionPendingOnly=false}:{decisionPendingOnly?:b
      mobileScrollLeadId.current=scrollOnMobile?id:null;
      setSelected(detail);setEditTemperature(detail.temperature??"UNCLASSIFIED");setEditStage(detail.status);setFollowUpOn(detail.nextFollowUpAt?.slice(0,10)??"");
      const savedMeeting=detail.meetingAt?new Date(new Date(detail.meetingAt).getTime()+330*60_000).toISOString().slice(0,16):"";
-     setMeetingOn(savedMeeting.slice(0,10));setMeetingTime(savedMeeting.slice(11,16));setEditSource(detail.source==="META_LEADS"||detail.source==="WHATSAPP"?"META_LEADS":detail.source==="REFERRAL"?"REFERRAL":detail.source==="GOOGLE_ADS"?"GOOGLE_ADS":detail.source==="WHATSAPP_OTHER"?"WHATSAPP_OTHER":"COLD_CALL");
+     setMeetingOn(savedMeeting.slice(0,10));setMeetingTime(savedMeeting.slice(11,16));setEditSource(detail.source==="META_LEADS"||detail.source==="WHATSAPP"?"META_LEADS":detail.source==="REFERRAL"?"REFERRAL":detail.source==="GOOGLE_ADS"?"GOOGLE_ADS":detail.source==="WHATSAPP_OTHER"?"WHATSAPP_OTHER":detail.source==="COLD_MESSAGE"?"COLD_MESSAGE":"COLD_CALL");
      let draft:string|null=null;try{draft=window.localStorage.getItem(draftKey(id));}catch{ /* Browser storage may be unavailable. */ }
      latestStageNote.current=draft??detail.stageNote??"";
      setNote("");setStageNote(latestStageNote.current);setNoteSaveState(draft===null?"idle":"saving");
@@ -226,7 +226,7 @@ export function LeadRegister({decisionPendingOnly=false}:{decisionPendingOnly?:b
    e.preventDefault();setBusy(true);setError("");setMessage("");
    try{
      const data=await request<Lead>("/leads",{method:"POST",body:created});
-     setCreated(blank);setCreating(false);setMessage("Lead added to PENDING as "+sourceLabel(created.source)+".");
+     setCreated(blank);setCreating(false);setMessage("Lead added to "+stageLabel(data.status)+" as "+sourceLabel(created.source)+".");
      if(cycleChoice!=="current"&&cycleChoice!=="total")changeCycle("current");else{setCursor(null);await load();}await open(data.id);
    }catch(e){setError(errText(e));}finally{setBusy(false);}
  }
@@ -333,7 +333,7 @@ export function LeadRegister({decisionPendingOnly=false}:{decisionPendingOnly?:b
    {metrics&&analytics?.key===cycleKey&&<LeadOverviewCharts data={analytics.data}/>}
    {metrics&&<details className="aw-reference-stage-details"><summary>All pipeline stages & filters</summary><section aria-label="CRM pipeline summary" className="aw-reference-stage-grid grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-6">
      {([["Total leads",metrics.total,""],["Approved clients",metrics.approved,"APPROVED"],["Expired clients",metrics.expired??0,"EXPIRED"],["PENDING",metrics.pending,"PENDING"],["CALL NOT PICKING",metrics.callNotPicking??0,"CALL_NOT_PICKING"],["CALL BUSY",metrics.callBusy??0,"CALL_BUSY"],
-       ["YET TO CALL",metrics.yetToCall,"YET_TO_CALL"],["FOLLOW UP",metrics.followUp,"FOLLOW_UP"],
+       ["YET TO CALL",metrics.yetToCall,"YET_TO_CALL"],["AWAITING REPLY",metrics.awaitingReply??0,"AWAITING_REPLY"],["FOLLOW UP",metrics.followUp,"FOLLOW_UP"],
        ["MEETING PROCESS",metrics.meetingProcess,"MEETING_PROCESS"],["DECISION PENDING",metrics.decisionPending,"DECISION_PENDING"],
        ["AGREEMENT PENDING",metrics.agreementPending,"AGREEMENT_PENDING"],["DORMANT LEADS",metrics.dormant??0,"DORMANT"],["REJECTED",metrics.rejected,"REJECTED"]] as const).map(([label,value,filter])=>
        <button type="button" key={label} className="aw-v3-pipeline-metric" aria-pressed={stage===filter}
@@ -437,7 +437,7 @@ export function LeadRegister({decisionPendingOnly=false}:{decisionPendingOnly?:b
            </FormField>
            <div className="aw-directory-modal-actions">
              <button className="btn-secondary" type="button" disabled={busy} onClick={()=>setCreating(false)}>Cancel</button>
-             <button className="btn-primary" type="submit" disabled={busy}>Add to PENDING</button>
+             <button className="btn-primary" type="submit" disabled={busy}>{created.source==="COLD_MESSAGE"?"Add to AWAITING REPLY":"Add to PENDING"}</button>
            </div>
          </form>
        </DirectoryModal>}
@@ -547,7 +547,7 @@ export function LeadRegister({decisionPendingOnly=false}:{decisionPendingOnly?:b
       <Link href="/app/reports" className="aw-v3-chart-action">Reporting</Link>
      </div>
      <div className="aw-v3-bars">
-      {([["Follow up",metrics.followUp],["Meeting process",metrics.meetingProcess],
+      {([["Awaiting reply",metrics.awaitingReply??0],["Follow up",metrics.followUp],["Meeting process",metrics.meetingProcess],
         ["Decision pending",metrics.decisionPending],["Agreement pending",metrics.agreementPending],
         ["Dormant leads",metrics.dormant??0],["Approved",metrics.approved],["Expired",metrics.expired??0]] as const).map(([label,value])=>
        <div className="aw-v3-bar-row" key={label}>
@@ -587,7 +587,7 @@ function LeadOverviewCharts({data}:{data:LeadOverviewAnalytics}){
  const total=data.sources.reduce((a,b)=>a+b.total,0);
  let run=0;
  const stops=data.sources.map((source,i)=>{const before=run;run+=total?source.total/total*100:0;return colours[i%colours.length]+" "+before+"% "+run+"%";});
- const code=(name:string)=>name==="META_LEADS"?"Meta Leads":name==="COLD_CALL"?"Cold calls":name==="REFERRAL"?"Referrals":name==="GOOGLE_ADS"?"Google Ads":name.replaceAll("_"," ");
+ const code=(name:string)=>name==="META_LEADS"?"Meta Leads":name==="COLD_CALL"?"Cold calls":name==="COLD_MESSAGE"?"Cold messages":name==="REFERRAL"?"Referrals":name==="GOOGLE_ADS"?"Google Ads":name.replaceAll("_"," ");
  const fmtDay=(name:string)=>new Date(name+"T00:00:00Z").toLocaleDateString("en-IN",{day:"numeric",month:"short",timeZone:"UTC"});
  return <div className="aw-reference-lead-grid">
   <section className="aw-v3-chart-card">

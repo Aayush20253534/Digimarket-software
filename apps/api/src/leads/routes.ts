@@ -73,7 +73,7 @@ export function registerLeadRoutes(app:Express,auth:AuthService){
    res.set("Cache-Control","no-store");res.json({data:await svc.whatsappIntake(actor(res),query)});
  });
  app.post(root+"/whatsapp-intake",authenticated,async(req,res)=>{
-   const body=parse(z.strictObject({id:z.uuid(),version:z.number().int().min(1),action:z.enum(["accept","dismiss"]),source:z.enum(["META_LEADS","GOOGLE_ADS","WHATSAPP_OTHER","REFERRAL","COLD_CALL"]).optional()}),req.body);
+   const body=parse(z.strictObject({id:z.uuid(),version:z.number().int().min(1),action:z.enum(["accept","dismiss"]),source:z.enum(["META_LEADS","GOOGLE_ADS","WHATSAPP_OTHER","REFERRAL","COLD_CALL","COLD_MESSAGE"]).optional()}),req.body);
    res.set("Cache-Control","no-store");res.json({data:await svc.reviewWhatsAppIntake(actor(res),body)});
  });
  app.get(root+"/metrics",authenticated,async(req,res)=>{
