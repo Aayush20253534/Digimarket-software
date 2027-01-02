@@ -2,7 +2,7 @@ import {expect,test} from "@playwright/test";
 test("business types show four options, filter by prefix, and persist optional subtypes",async({page})=>{
  const id="00000000-0000-4000-8000-000000000001",now="2027-01-02T10:00:00Z";
  let lead:Record<string,unknown>={id,businessName:"Example Cafe",contactName:"Example",phone:"9000000001",businessType:"Food & Beverage",businessSubtype:"Cafe",source:"COLD_CALL",status:"PENDING",temperature:"UNCLASSIFIED",location:null,googleMapsUrl:null,websiteUrl:null,instagramUrl:null,createdById:"user",nextFollowUpAt:null,meetingAt:null,version:1,createdAt:now,updatedAt:now,canEdit:true,activities:[]};
- let writes:Record<string,unknown>[]=[];
+ const writes:Record<string,unknown>[]=[];
  await page.clock.setFixedTime(new Date(now));
  await page.route("**/api/v1/**",async route=>{
    const req=route.request(),path=new URL(req.url()).pathname.slice(7);let data:unknown=[];
